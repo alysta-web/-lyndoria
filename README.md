@@ -1,4 +1,4 @@
-# -lyndoria
+# -Éyndoria
 Portail scolaire élyndoria
 {
   "name": "elyndoria",
