@@ -1,296 +1,283 @@
 
-const API = {
-  async request(url, options = {}) {
-    const response = await fetch(url, {
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {})
-      },
-      ...options
-    });
 
-    const data = await response.json().catch(() => ({}));
+  
+const API = "";
 
-    if (!response.ok) {
-      throw new Error(data.error || data.message || "Une erreur est survenue.");
-    }
+const navigation = {
+  Principal: [
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["teachers", "Professeurs"],
+    ["classes", "Classes"],
+    ["timetable", "Emploi du temps"],
+    ["grades", "Notes"],
+    ["homework", "Devoirs"],
+    ["attendance", "Absences"],
+    ["detention", "Heures de colle"],
+    ["messages", "Messagerie"],
+    ["settings", "Administration"]
+  ],
+  Professeur: [
+    ["dashboard", "Tableau de bord"],
+    ["timetable", "Emploi du temps"],
+    ["homework", "Cahier de textes"],
+    ["grades", "Notes"],
+    ["attendance", "Absences"],
+    ["messages", "Messagerie"]
+  ],
+  CPE: [
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["attendance", "Absences"],
+    ["detention", "Heures de colle"],
+    ["messages", "Messagerie"]
+  ],
+  Élève: [
+    ["dashboard", "Tableau de bord"],
+    ["timetable", "Emploi du temps"],
+    ["grades", "Mes notes"],
+    ["homework", "Mes devoirs"],
+    ["attendance", "Mes absences"],
+    ["messages", "Messagerie"]
+  ]
+};
 
-    return data;
-  }
+const labels = {
+  dashboard: "Tableau de bord",
+  students: "Gestion des élèves",
+  teachers: "Gestion des professeurs",
+  classes: "Gestion des classes",
+  timetable: "Emploi du temps",
+  grades: "Notes et moyennes",
+  homework: "Cahier de textes",
+  attendance: "Absences et retards",
+  detention: "Heures de colle",
+  messages: "Messagerie",
+  settings: "Administration"
 };
 
 let currentUser = null;
+let currentPage = "dashboard";
 
 const $ = (selector) => document.querySelector(selector);
 
-function showMessage(message, type = "error") {
-  let box = $("#appMessage");
-
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "appMessage";
-    box.setAttribute("role", "status");
-
-    const target = $("#pageContent") || $("#loginSection");
-    if (target) target.prepend(box);
-  }
-
-  if (box) {
-    box.textContent = message;
-    box.style.padding = "12px";
-    box.style.marginBottom = "15px";
-    box.style.borderRadius = "9px";
-    box.style.background = type === "success" ? "#dff5e9" : "#fde8e8";
-    box.style.color = type === "success" ? "#176b42" : "#a12626";
-  }
-}
-
-function showSection(section) {
-  ["#loginSection", "#registerSection", "#dashboard"].forEach(id => {
-    const element = $(id);
-    if (element) element.hidden = id !== section;
+async function request(url, options = {}) {
+  const response = await fetch(API + url, {
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    },
+    ...options
   });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || data.error || "Une erreur est survenue.");
+  }
+
+  return data;
 }
 
-function roleLabel(role) {
-  const labels = {
-    principal: "Principal",
-    professeur: "Professeur",
-    cpe: "CPE",
-    eleve: "Élève"
-  };
+function showMessage(element, message, error = false) {
+  if (!element) return;
+  element.textContent = message;
+  element.style.color = error ? "#c0392b" : "#16804a";
+}
 
-  return labels[role] || "Compte en attente";
+function showLogin() {
+  $("#loginSection").style.display = "flex";
+  $("#registerSection").style.display = "none";
+  $("#dashboard").style.display = "none";
+}
+
+function showRegister() {
+  $("#loginSection").style.display = "none";
+  $("#registerSection").style.display = "flex";
+  $("#dashboard").style.display = "none";
+}
+
+function showDashboard() {
+  $("#loginSection").style.display = "none";
+  $("#registerSection").style.display = "none";
+  $("#dashboard").style.display = "flex";
 }
 
 function renderNavigation() {
-  const navigation = $("#navigation");
-  if (!navigation) return;
+  const nav = $("#navigation");
+  nav.replaceChildren();
 
-  const common = [
-    ["Accueil", "home"],
-    ["Emploi du temps", "timetable"],
-    ["Agenda", "agenda"],
-    ["Messagerie", "messages"],
-    ["Documents", "documents"]
-  ];
+  const role = currentUser.role || "Élève";
+  const pages = navigation[role] || navigation.Élève;
 
-  const student = [
-    ["Notes et moyennes", "grades"],
-    ["Devoirs", "homework"],
-    ["Absences et retards", "attendance"],
-    ["Bulletins", "reports"]
-  ];
-
-  const teacher = [
-    ["Classes", "classes"],
-    ["Cahier de textes", "diary"],
-    ["Notes", "grades"],
-    ["Devoirs", "homework"],
-    ["Absences", "attendance"]
-  ];
-
-  const cpe = [
-    ["Vie scolaire", "attendance"],
-    ["Observations", "observations"],
-    ["Sanctions", "sanctions"],
-    ["Heures de colle", "detentions"],
-    ["Classes", "classes"]
-  ];
-
-  const principal = [
-    ["Administration", "administration"],
-    ["Gestion des comptes", "users"],
-    ["Classes", "classes"],
-    ["Notes", "grades"],
-    ["Devoirs", "homework"],
-    ["Absences", "attendance"],
-    ["Observations", "observations"],
-    ["Sanctions", "sanctions"],
-    ["Heures de colle", "detentions"],
-    ["Documents", "documents"]
-  ];
-
-  let items = [...common];
-
-  if (currentUser.role === "eleve") items.push(...student);
-  if (currentUser.role === "professeur") items.push(...teacher);
-  if (currentUser.role === "cpe") items.push(...cpe);
-  if (currentUser.role === "principal") items.push(...principal);
-
-  navigation.replaceChildren();
-
-  items.forEach(([label, page], index) => {
+  pages.forEach(([key, label]) => {
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "nav-button";
     button.textContent = label;
-    button.dataset.page = page;
+    button.classList.toggle("active", currentPage === key);
 
-    button.addEventListener("click", () => openPage(page));
-
-    navigation.appendChild(button);
-
-    if (index === 0) button.classList.add("active");
-  });
-}
-
-function openPage(page) {
-  const content = $("#pageContent");
-  if (!content) return;
-
-  document.querySelectorAll("#navigation button").forEach(button => {
-    button.classList.toggle("active", button.dataset.page === page);
-  });
-
-  const titles = {
-    home: "Accueil",
-    timetable: "Emploi du temps",
-    agenda: "Agenda",
-    messages: "Messagerie",
-    documents: "Documents",
-    grades: "Notes et moyennes",
-    homework: "Devoirs",
-    attendance: "Absences et retards",
-    reports: "Bulletins",
-    classes: "Classes",
-    diary: "Cahier de textes",
-    observations: "Observations",
-    sanctions: "Sanctions",
-    detentions: "Heures de colle",
-    administration: "Administration",
-    users: "Gestion des comptes"
-  };
-
-  content.replaceChildren();
-
-  const heading = document.createElement("h2");
-  heading.textContent = titles[page] || "ÉLYNDORIA";
-  content.appendChild(heading);
-
-  const message = document.createElement("p");
-  message.textContent =
-    page === "home"
-      ? `Bienvenue dans votre espace ${roleLabel(currentUser.role)}.`
-      : "Ce module sera développé dans une prochaine étape. Aucune donnée effective n'est affichée.";
-
-  content.appendChild(message);
-}
-
-function showDashboard(user) {
-  currentUser = user;
-
-  showSection("#dashboard");
-
-  const welcome = $("#welcomeTitle");
-  const role = $("#userRole");
-
-  if (welcome) {
-    welcome.textContent = `Bienvenue ${user.name || user.username}`;
-  }
-
-  if (role) {
-    role.textContent = roleLabel(user.role);
-  }
-
-  renderNavigation();
-  openPage("home");
-}
-
-async function checkSession() {
-  try {
-    const data = await API.request("/api/me");
-
-    if (data.user) {
-      showDashboard(data.user);
-    } else {
-      showSection("#loginSection");
-    }
-  } catch {
-    showSection("#loginSection");
-  }
-}
-
-async function login(event) {
-  event.preventDefault();
-
-  const username = $("#loginUsername")?.value.trim();
-  const password = $("#loginPassword")?.value;
-
-  if (!username || !password) {
-    showMessage("Remplis tous les champs.");
-    return;
-  }
-
-  try {
-    const data = await API.request("/api/login", {
-      method: "POST",
-      body: JSON.stringify({ username, password })
+    button.addEventListener("click", () => {
+      currentPage = key;
+      renderNavigation();
+      renderPage();
     });
 
-    showDashboard(data.user);
-  } catch (error) {
-    showMessage(error.message);
-  }
+    nav.appendChild(button);
+  });
 }
 
-async function register(event) {
-  event.preventDefault();
+function createCard(title, description, action, callback) {
+  const card = document.createElement("article");
+  card.className = "school-card";
 
-  const username = $("#registerUsername")?.value.trim();
-  const password = $("#registerPassword")?.value;
-  const name = $("#registerName")?.value.trim();
+  const heading = document.createElement("h3");
+  heading.textContent = title;
 
-  if (!username || !password) {
-    showMessage("Remplis tous les champs obligatoires.");
+  const paragraph = document.createElement("p");
+  paragraph.textContent = description;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = action;
+  button.addEventListener("click", callback);
+
+  card.append(heading, paragraph, button);
+  return card;
+}
+
+function renderPage() {
+  const content = $("#pageContent");
+  content.replaceChildren();
+
+  const title = document.createElement("h2");
+  title.textContent = labels[currentPage] || "ÉLYNDORIA";
+  content.appendChild(title);
+
+  if (currentPage === "dashboard") {
+    const intro = document.createElement("p");
+    intro.textContent = "Bienvenue dans votre espace scolaire ÉLYNDORIA.";
+    content.appendChild(intro);
+
+    const cards = document.createElement("div");
+    cards.className = "cards-grid";
+
+    const pages = navigation[currentUser.role] || navigation.Élève;
+
+    pages.filter(([key]) => key !== "dashboard").forEach(([key, label]) => {
+      cards.appendChild(
+        createCard(
+          label,
+          "Accéder à ce module scolaire.",
+          "Ouvrir",
+          () => {
+            currentPage = key;
+            renderNavigation();
+            renderPage();
+          }
+        )
+      );
+    });
+
+    content.appendChild(cards);
     return;
   }
 
+  const description = document.createElement("p");
+  description.textContent =
+    "Ce module sera relié à la base de données dans la prochaine étape. Aucune donnée fictive n'est affichée.";
+  content.appendChild(description);
+
+  if (currentUser.role === "Principal") {
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.textContent = "Ajouter une nouvelle entrée";
+    addButton.addEventListener("click", () => {
+      alert("Le formulaire de ce module sera ajouté lors de sa prochaine étape.");
+    });
+    content.appendChild(addButton);
+  }
+}
+
+async function loadUser() {
   try {
-    await API.request("/api/register", {
+    const data = await request("/api/me");
+    currentUser = data.user;
+
+    if (!currentUser) {
+      showLogin();
+      return;
+    }
+
+    $("#welcomeTitle").textContent =
+      "Bienvenue, " + (currentUser.name || currentUser.username);
+
+    $("#userRole").textContent = currentUser.role || "Élève";
+
+    showDashboard();
+    renderNavigation();
+    renderPage();
+  } catch {
+    showLogin();
+  }
+}
+
+$("#loginForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const message = $("#loginMessage");
+  try {
+    const data = await request("/api/login", {
       method: "POST",
-      body: JSON.stringify({ username, password, name })
+      body: JSON.stringify({
+        username: $("#loginUsername").value.trim(),
+        password: $("#loginPassword").value
+      })
+    });
+
+    currentUser = data.user;
+    await loadUser();
+  } catch (error) {
+    showMessage(message, error.message, true);
+  }
+});
+
+$("#registerForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const message = $("#registerMessage");
+  try {
+    await request("/api/register", {
+      method: "POST",
+      body: JSON.stringify({
+        name: $("#registerName").value.trim(),
+        username: $("#registerUsername").value.trim(),
+        password: $("#registerPassword").value
+      })
     });
 
     showMessage(
-      "Demande envoyée. Un Principal devra valider ton compte.",
-      "success"
+      message,
+      "Demande envoyée. Elle doit être validée par un Principal."
     );
 
-    showSection("#loginSection");
+    showLogin();
   } catch (error) {
-    showMessage(error.message);
+    showMessage(message, error.message, true);
   }
-}
-
-async function logout() {
-  try {
-    await API.request("/api/logout", {
-      method: "POST"
-    });
-  } catch (error) {
-    showMessage(error.message);
-  }
-
-  currentUser = null;
-  showSection("#loginSection");
-}
-
-function setupEvents() {
-  $("#loginForm")?.addEventListener("submit", login);
-  $("#registerForm")?.addEventListener("submit", register);
-  $("#logoutButton")?.addEventListener("click", logout);
-
-  $("#showRegister")?.addEventListener("click", () => {
-    showSection("#registerSection");
-  });
-
-  $("#showLogin")?.addEventListener("click", () => {
-    showSection("#loginSection");
-  });
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  setupEvents();
-  checkSession();
 });
+
+$("#showRegister")?.addEventListener("click", showRegister);
+$("#showLogin")?.addEventListener("click", showLogin);
+
+$("#logoutButton")?.addEventListener("click", async () => {
+  try {
+    await request("/api/logout", { method: "POST" });
+  } finally {
+    currentUser = null;
+    showLogin();
+  }
+});
+
+loadUser();
