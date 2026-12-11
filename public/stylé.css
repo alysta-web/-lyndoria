@@ -1,15 +1,16 @@
 
 :root {
-  --navy: #091a32;
-  --navy-light: #142d50;
-  --blue: #347fc2;
-  --blue-hover: #2469a8;
+  --navy: #07162b;
+  --navy-light: #102747;
+  --blue: #2563a6;
+  --blue-hover: #1d4f87;
   --pale-blue: #eaf2fc;
   --white: #ffffff;
-  --text: #172b45;
-  --muted: #718198;
-  --border: #dce6f2;
+  --text: #17243a;
+  --muted: #718096;
+  --border: #dce5f0;
 }
+
 
 * {
   box-sizing: border-box;
