@@ -111,26 +111,25 @@ function showMessage(elementId, message, success = false) {
   element.style.color = success ? "#16834a" : "#d12c2c";
 }
 
+
 function showLogin() {
-  document.getElementById("loginSection")?.classList.remove("hidden");
-  document.getElementById("registerSection")?.classList.add("hidden");
-  document.getElementById("dashboard")?.classList.add("hidden");
+  document.getElementById("loginSection").hidden = false;
+  document.getElementById("registerSection").hidden = true;
+  document.getElementById("dashboard").hidden = true;
 }
 
 function showRegister() {
-  document.getElementById("loginSection")?.classList.add("hidden");
-  document.getElementById("registerSection")?.classList.remove("hidden");
-  document.getElementById("dashboard")?.classList.add("hidden");
+  document.getElementById("loginSection").hidden = true;
+  document.getElementById("registerSection").hidden = false;
+  document.getElementById("dashboard").hidden = true;
 }
 
 function showDashboard() {
-  document.getElementById("loginSection")?.classList.add("hidden");
-  document.getElementById("registerSection")?.classList.add("hidden");
-  document.getElementById("dashboard")?.classList.remove("hidden");
+  document.getElementById("loginSection").hidden = true;
+  document.getElementById("registerSection").hidden = true;
+  document.getElementById("dashboard").hidden = false;
 }
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
+  function escapelhtml (valeur)
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
