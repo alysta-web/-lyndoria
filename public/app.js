@@ -129,14 +129,15 @@ function showDashboard() {
   document.getElementById("registerSection").hidden = true;
   document.getElementById("dashboard").hidden = false;
 }
-  function escapelhtml (valeur)
+  function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
   })[character]);
-}
+  }
 
 async function login(username, password) {
   return request("/api/login", {
