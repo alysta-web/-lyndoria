@@ -3,104 +3,66 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#091a32">
-  <title>ÉLYNDORIA - Portail scolaire</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071a33">
+  <title>ÉLYNDORIA - Connexion</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
-
 <body>
-
-  <!-- CONNEXION -->
   <section id="loginSection" class="login-page">
     <div class="login-card">
       <div class="brand-mark">É</div>
-
       <p class="eyebrow">PORTAIL SCOLAIRE</p>
       <h1>ÉLYNDORIA</h1>
-      <p class="login-subtitle">
-        Bienvenue sur votre espace scolaire.
-      </p>
+      <p class="login-subtitle">Bienvenue sur votre espace scolaire.</p>
 
       <form id="loginForm">
         <label for="loginUsername">Identifiant</label>
-        <input
-          id="loginUsername"
-          type="text"
-          autocomplete="username"
-          placeholder="Votre identifiant"
-          required
-        >
+        <input id="loginUsername" type="text" autocomplete="username"
+          placeholder="Votre identifiant" required>
 
         <label for="loginPassword">Mot de passe</label>
-        <input
-          id="loginPassword"
-          type="password"
-          autocomplete="current-password"
-          placeholder="Votre mot de passe"
-          required
-        >
+        <input id="loginPassword" type="password"
+          autocomplete="current-password" placeholder="Votre mot de passe" required>
 
-        <button type="submit">Se connecter</button> 
+        <button type="submit" id="loginButton">Se connecter</button>
       </form>
-     
-<p id="loginMessage" ></p>
-      <p>
+
+      <p id="loginMessage" class="form-message"></p>
+
+      <p class="register-link">
         Pas encore de compte ?
         <button type="button" class="text-button" id="showRegister">
           Créer un compte
         </button>
       </p>
-
-      <p class="login-footer">
-        ÉLYNDORIA • Espace scolaire
-      </p>
+      <p class="login-footer">ÉLYNDORIA • Espace scolaire</p>
     </div>
   </section>
 
-  <!-- INSCRIPTION -->
   <section id="registerSection" class="login-page" hidden>
     <div class="login-card">
       <div class="brand-mark">É</div>
-
       <p class="eyebrow">NOUVEAU COMPTE</p>
       <h1>Inscription</h1>
-      <p class="login-subtitle">
-        Demandez la création de votre espace scolaire.
-      </p>
+      <p class="login-subtitle">Demandez la création de votre espace scolaire.</p>
 
       <form id="registerForm">
-        <label for="registerName">Nom et prénom</label>
-        <input
-          id="registerName"
-          type="text"
-          placeholder="Nom et prénom"
-          required
-        >
-
         <label for="registerUsername">Identifiant souhaité</label>
-        <input
-          id="registerUsername"
-          type="text"
-          autocomplete="username"
-          placeholder="Choisissez un identifiant"
-          required
-        >
+        <input id="registerUsername" type="text"
+          autocomplete="username" placeholder="Choisissez un identifiant" required>
 
         <label for="registerPassword">Mot de passe</label>
-        <input
-          id="registerPassword"
-          type="password"
-          autocomplete="new-password"
-          placeholder="Choisissez un mot de passe"
-          required
-        >
+        <input id="registerPassword" type="password"
+          autocomplete="new-password" placeholder="12 caractères minimum" required>
 
         <button type="submit">Envoyer ma demande</button>
       </form>
 
-      <p>
+      <p id="registerMessage" class="form-message"></p>
+
+      <p class="register-link">
         Déjà inscrit ?
         <button type="button" class="text-button" id="showLogin">
           Retour à la connexion
@@ -109,55 +71,11 @@
     </div>
   </section>
 
-  <!-- APPLICATION -->
-  <section id="dashboard" class="app-shell" hidden>
-
-    <aside class="sidebar">
-      <div class="side-brand">
-        ÉLYNDORIA
-      </div>
-
-      <p class="menu-caption">MENU PRINCIPAL</p>
-
-      <nav id="navigation"></nav>
-
-      <div class="sidebar-bottom">
-        <span class="online-dot"></span>
-        Espace scolaire
-      </div>
-    </aside>
-
-    <main class="main-area">
-
-      <header class="app-header">
-        <div>
-          <h1 id="welcomeTitle">Bienvenue</h1>
-          <p id="userRole">Votre espace</p>
-        </div>
-
-        <div class="account-area">
-          <div class="account-avatar">É</div>
-          <button
-            type="button"
-            id="logoutButton"
-            class="logout-button"
-          >
-            Déconnexion
-          </button>
-        </div>
-      </header>
-
-      <section id="pageContent" class="content-panel">
-        <h2>Accueil</h2>
-      </section>
-
-      <footer class="app-footer">
-        ÉLYNDORIA • Portail scolaire
-      </footer>
-
-    </main>
-  </section>
-
+  <div id="transitionScreen" class="transition-screen" hidden>
+    <div class="transition-logo">É</div>
+    <h1>ÉLYNDORIA</h1>
+    <p>Préparation de votre espace scolaire...</p>
+    <div class="loading-line"><span></span></div>
+  </div>
 </body>
 </html>
- 
