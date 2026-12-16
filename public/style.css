@@ -1,18 +1,18 @@
 
 :root {
-  --navy: #001f3f;
-  --navy-light: #003366;
-  --blue: #00509d;
-  --blue-hover: #003f7d;
-  --pale-blue: #eaf1f8;
+  --navy: #071a33;
+  --navy-light: #102b50;
+  --blue: #2878c7;
+  --blue-hover: #1d63a8;
+  --pale-blue: #edf4fc;
   --white: #ffffff;
-  --text: #172b45;
-  --muted: #718198;
-  --border: #dce6f2;
-  --background: #f3f6fa;
+  --text: #192b42;
+  --muted: #78889d;
+  --border: #e2e9f2;
+  --background: #f4f7fb;
   --success: #16845b;
   --danger: #c0392b;
-  --shadow: 0 5px 20px rgba(0, 31, 63, .08);
+  --shadow: 0 5px 22px rgba(7, 26, 51, .06);
 }
 
 * {
@@ -43,47 +43,52 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: linear-gradient(135deg, #00152e, #003b70);
+  padding: 30px;
+  background:
+    radial-gradient(circle at 15% 15%, #174477 0, transparent 35%),
+    linear-gradient(135deg, #06152b, #0c315b);
 }
 
 .login-card {
   background: white;
   width: 100%;
-  max-width: 430px;
-  padding: 40px;
-  border-radius: 18px;
-  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  max-width: 440px;
+  padding: 42px;
+  border-radius: 20px;
+  box-shadow: 0 25px 70px rgba(0,0,0,.25);
 }
 
 .brand-mark {
-  width: 65px;
-  height: 65px;
-  background: var(--navy);
+  width: 68px;
+  height: 68px;
+  background: linear-gradient(135deg, #0a2548, #2878c7);
   color: white;
-  border-radius: 16px;
+  border-radius: 18px;
   display: grid;
   place-items: center;
-  font-size: 34px;
+  font-size: 35px;
   font-weight: bold;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .eyebrow {
   color: var(--blue);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: bold;
-  letter-spacing: 2px;
+  letter-spacing: 2.5px;
   margin-bottom: 12px;
 }
 
 .login-card h1 {
   color: var(--navy);
+  font-size: 27px;
   margin-bottom: 10px;
 }
 
 .login-card p {
+  color: var(--muted);
   margin-bottom: 20px;
+  line-height: 1.5;
 }
 
 /* CHAMPS */
@@ -91,15 +96,16 @@ button {
 label {
   display: block;
   font-weight: 600;
-  margin: 15px 0 7px;
+  margin: 16px 0 8px;
   color: var(--text);
+  font-size: 14px;
 }
 
 input, select, textarea {
   width: 100%;
-  padding: 13px 14px;
+  padding: 14px 15px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 10px;
   background: white;
   outline: none;
   transition: .2s;
@@ -107,15 +113,15 @@ input, select, textarea {
 
 input:focus, select:focus, textarea:focus {
   border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgba(0,80,157,.12);
+  box-shadow: 0 0 0 4px rgba(40,120,199,.10);
 }
 
 /* BOUTONS */
 
 button {
   border: none;
-  border-radius: 9px;
-  padding: 12px 18px;
+  border-radius: 10px;
+  padding: 12px 19px;
   background: var(--blue);
   color: white;
   font-weight: 600;
@@ -130,7 +136,11 @@ button:hover {
 #loginForm button,
 #registerForm button {
   width: 100%;
-  margin-top: 20px;
+  margin-top: 22px;
+  padding: 15px;
+  border-radius: 11px;
+  font-size: 15px;
+  box-shadow: 0 5px 15px rgba(40,120,199,.2);
 }
 
 #showRegister,
@@ -138,6 +148,7 @@ button:hover {
   background: transparent;
   color: var(--blue);
   margin-top: 12px;
+  box-shadow: none;
 }
 
 #showRegister:hover,
@@ -145,31 +156,38 @@ button:hover {
   background: var(--pale-blue);
 }
 
-/* APPLICATION */
+/* APPLICATION PC */
 
 .app-shell {
   display: flex;
   min-height: 100vh;
   background: var(--background);
+  align-items: stretch;
 }
 
 /* MENU LATÉRAL */
 
 .sidebar {
-  width: 265px;
-  min-width: 265px;
+  width: 270px;
+  min-width: 270px;
   background: var(--navy);
   color: white;
-  padding: 25px 16px;
+  padding: 27px 17px;
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 .sidebar h1,
 .sidebar .brand {
   color: white;
   font-size: 23px;
-  padding: 10px 12px 25px;
+  padding: 10px 12px 30px;
+  letter-spacing: .5px;
 }
 
 #navigation {
@@ -181,53 +199,68 @@ button:hover {
 .nav-button {
   text-align: left;
   background: transparent;
-  color: #dce8f7;
-  padding: 13px 15px;
-  border-radius: 8px;
+  color: #c5d3e5;
+  padding: 14px 15px;
+  border-radius: 10px;
   width: 100%;
   font-weight: 500;
+  font-size: 14px;
+  transition: .2s;
 }
 
 .nav-button:hover,
 .nav-button.active {
-  background: var(--navy-light);
+  background: #173c68;
   color: white;
 }
 
-/* CONTENU */
+.nav-button.active {
+  box-shadow: inset 3px 0 #55a6f5;
+}
+
+/* ZONE PRINCIPALE */
 
 .main-content,
 main {
   flex: 1;
   min-width: 0;
-  padding: 30px;
+  padding: 32px 38px;
+  max-width: 1800px;
+  margin: 0 auto;
 }
+
+/* BARRE DU HAUT */
 
 header {
   background: white;
-  border-radius: 12px;
-  padding: 20px 25px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 23px 28px;
   box-shadow: var(--shadow);
-  margin-bottom: 25px;
+  margin-bottom: 30px;
 }
 
 header h1,
 header h2 {
   color: var(--navy);
+  font-size: 23px;
 }
 
+/* TITRES */
+
 #pageContent > h2 {
-  font-size: 25px;
+  font-size: 26px;
   color: var(--navy);
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+  font-weight: 700;
 }
 
 /* CARTES */
 
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 22px;
   margin-top: 25px;
 }
 
@@ -235,8 +268,8 @@ header h2 {
 .card {
   background: white;
   border: 1px solid var(--border);
-  border-radius: 13px;
-  padding: 22px;
+  border-radius: 15px;
+  padding: 25px;
   box-shadow: var(--shadow);
   transition: .2s;
 }
@@ -244,20 +277,22 @@ header h2 {
 .school-card:hover,
 .card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 10px 25px rgba(0,31,63,.12);
+  box-shadow: 0 12px 30px rgba(7,26,51,.10);
 }
 
 .school-card h3,
 .card h3 {
   color: var(--navy);
-  margin-bottom: 12px;
+  margin-bottom: 13px;
+  font-size: 17px;
 }
 
 .school-card p,
 .card p {
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.6;
   margin-bottom: 18px;
+  font-size: 14px;
 }
 
 /* TABLEAUX */
@@ -266,7 +301,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   background: white;
-  border-radius: 10px;
+  border-radius: 13px;
   overflow: hidden;
   box-shadow: var(--shadow);
 }
@@ -275,12 +310,14 @@ th {
   background: var(--navy);
   color: white;
   text-align: left;
-  padding: 14px;
+  padding: 16px;
+  font-size: 13px;
 }
 
 td {
-  padding: 14px;
+  padding: 16px;
   border-bottom: 1px solid var(--border);
+  font-size: 14px;
 }
 
 tr:hover td {
@@ -290,11 +327,11 @@ tr:hover td {
 /* FORMULAIRES */
 
 form {
-  max-width: 650px;
+  max-width: 750px;
 }
 
 textarea {
-  min-height: 110px;
+  min-height: 120px;
   resize: vertical;
 }
 
@@ -310,7 +347,7 @@ textarea {
 
 .badge {
   display: inline-block;
-  padding: 5px 10px;
+  padding: 6px 11px;
   background: var(--pale-blue);
   color: var(--navy);
   border-radius: 20px;
@@ -318,7 +355,7 @@ textarea {
   font-weight: bold;
 }
 
-/* RESPONSIVE */
+/* PETITS ÉCRANS */
 
 @media (max-width: 800px) {
   .app-shell {
@@ -326,8 +363,12 @@ textarea {
   }
 
   .sidebar {
+    position: relative;
     width: 100%;
     min-width: 0;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
   }
 
   #navigation {
@@ -337,10 +378,19 @@ textarea {
 
   .main-content,
   main {
-    padding: 18px;
+    padding: 20px;
+  }
+
+  .cards-grid {
+    grid-template-columns: 1fr;
   }
 
   .login-card {
-    padding: 25px;
+    padding: 27px;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
   }
 }
