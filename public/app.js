@@ -1,4 +1,5 @@
 
+
 const API = "";
 
 async function request(url, options = {}) {
@@ -14,7 +15,7 @@ async function request(url, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || data.message || "Une erreur est survenue.");
+    throw new Error(data.error || data.message || "Erreur de connexion.");
   }
 
   return data;
@@ -25,7 +26,9 @@ function showMessage(id, message, success = false) {
   if (!element) return;
 
   element.textContent = message;
-  element.className = success ? "form-message success" : "form-message error";
+  element.className = success
+    ? "form-message success"
+    : "form-message error";
 }
 
 function showLogin() {
@@ -40,27 +43,37 @@ function showRegister() {
 
 async function startTransition() {
   const screen = document.getElementById("transitionScreen");
-  screen.hidden = false;
-  screen.classList.add("transition-visible");
+
+  if (screen) {
+    screen.hidden = false;
+    screen.classList.add("transition-visible");
+  }
 
   await new Promise(resolve => setTimeout(resolve, 1500));
-  window.location.href = "/dashboard.html";
+
+  window.location.replace("/dashboard.html");
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  document.getElementById("showRegister").addEventListener("click", showRegister);
-  document.getElementById("showLogin").addEventListener("click", showLogin);
+  const showRegisterButton = document.getElementById("showRegister");
+  const showLoginButton = document.getElementById("showLogin");
+  const loginForm = document.getElementById("loginForm");
+  const registerForm = document.getElementById("registerForm");
 
-  // Si une session existe déjà, ouvrir directement le tableau de bord.
+  showRegisterButton?.addEventListener("click", showRegister);
+  showLoginButton?.addEventListener("click", showLogin);
+
+  // Vérifier si l'utilisateur est déjà connecté.
   try {
     await request("/api/me");
     window.location.replace("/dashboard.html");
     return;
-  } catch (error) {
+  } catch {
     showLogin();
   }
 
-  document.getElementById("loginForm").addEventListener("submit", async event => {
+  // Connexion
+  loginForm?.addEventListener("submit", async event => {
     event.preventDefault();
 
     const button = document.getElementById("loginButton");
@@ -77,6 +90,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
 
       await startTransition();
+
     } catch (error) {
       showMessage("loginMessage", error.message);
       button.disabled = false;
@@ -84,7 +98,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  document.getElementById("registerForm").addEventListener("submit", async event => {
+  // Inscription
+  registerForm?.addEventListener("submit", async event => {
     event.preventDefault();
 
     const username = document.getElementById("registerUsername").value.trim();
@@ -96,13 +111,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         body: JSON.stringify({ username, password })
       });
 
-      showMessage(
-        "registerMessage",
-        result.message || "Demande envoyée. Attendez la validation du Principal.",
-        true
-      );
+      showMessage("registerMessage", result.message, true);
+      registerForm.reset();
 
-      document.getElementById("registerForm").reset();
     } catch (error) {
       showMessage("registerMessage", error.message);
     }
