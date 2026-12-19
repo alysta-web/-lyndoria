@@ -65,7 +65,7 @@ const teacherSubjects = [
   "Toutes les matières"
 ];
 
-// Modules scolaires
+// Modules
 const modules = [
   "students",
   "teachers",
@@ -81,50 +81,102 @@ const modules = [
   "documents"
 ];
 
-// Autorisations de lecture par rôle
+// Lecture autorisée
 const readPermissions = {
   principal: modules,
   principal_adjoint: modules,
+
   cpe: [
     "students", "classes", "attendance", "detention",
     "observations", "messages", "agenda", "documents"
   ],
+
   professeur: [
-    "students", "classes", "teachers", "timetable",
-    "grades", "homework", "attendance", "detention",
+    "students", "classes", "timetable", "grades",
+    "homework", "attendance", "detention",
     "observations", "messages", "agenda", "documents"
   ],
+
   eleve: [
-    "timetable", "grades", "homework", "attendance",
-    "detention", "messages", "agenda", "documents"
+    "timetable", "grades", "homework",
+    "attendance", "detention", "agenda", "documents"
   ],
+
   parent: [
-    "timetable", "grades", "homework", "attendance",
-    "messages", "agenda", "documents"
+    "timetable", "grades", "homework",
+    "attendance", "detention", "agenda", "documents"
   ],
+
   secretariat: [
     "students", "teachers", "classes", "attendance",
     "documents", "messages", "agenda"
   ]
 };
 
-// Autorisations d'écriture par rôle
-const writePermissions = {
+// Création autorisée
+const createPermissions = {
   principal: modules,
   principal_adjoint: modules,
+
   cpe: [
     "attendance", "detention", "observations",
     "messages", "agenda", "documents"
   ],
+
+  professeur: [
+    "grades", "homework", "detention",
+    "observations", "messages", "documents"
+  ],
+
+  eleve: [],
+  parent: [],
+
+  secretariat: [
+    "students", "teachers", "classes",
+    "attendance", "documents", "messages", "agenda"
+  ]
+};
+
+// Modification autorisée
+const updatePermissions = {
+  principal: modules,
+  principal_adjoint: modules,
+
+  cpe: [
+    "attendance", "detention", "observations",
+    "messages", "agenda", "documents"
+  ],
+
   professeur: [
     "grades", "homework", "observations",
     "messages", "documents"
   ],
-  eleve: ["messages"],
-  parent: ["messages"],
+
+  eleve: [],
+  parent: [],
+
   secretariat: [
     "students", "teachers", "classes",
     "attendance", "documents", "messages", "agenda"
+  ]
+};
+
+// Suppression autorisée
+const deletePermissions = {
+  principal: modules,
+  principal_adjoint: modules,
+
+  cpe: [
+    "attendance", "detention", "observations"
+  ],
+
+  professeur: [],
+
+  eleve: [],
+  parent: [],
+
+  secretariat: [
+    "students", "teachers", "classes", "attendance"
   ]
 };
 
@@ -166,7 +218,7 @@ const getUserById = db.prepare(
   "SELECT * FROM users WHERE id = ?"
 );
 
-// Création du compte Principal
+// Création du Principal
 async function createPrincipal() {
   const username = "l.sanchez";
   const password = process.env.PRINCIPAL1_PASSWORD;
@@ -187,7 +239,7 @@ async function createPrincipal() {
   }
 }
 
-// Informations publiques du compte
+// Informations publiques
 function safeUser(user) {
   return {
     id: user.id,
@@ -205,6 +257,18 @@ function requireLogin(req, res, next) {
     });
   }
 
+  const user = getUserById.get(req.session.user.id);
+
+  if (!user || !user.active) {
+    return req.session.destroy(() => {
+      res.status(401).json({
+        error: "Votre compte est désactivé."
+      });
+    });
+  }
+
+  // Actualiser le rôle depuis la base de données
+  req.session.user = safeUser(user);
   next();
 }
 
@@ -222,7 +286,7 @@ function requirePrincipal(req, res, next) {
   next();
 }
 
-// Vérification des permissions d'un module
+// Vérification du module
 function checkModuleAccess(req, res, next) {
   const moduleName = req.params.module;
   const role = req.session.user.role;
@@ -233,9 +297,7 @@ function checkModuleAccess(req, res, next) {
     });
   }
 
-  const allowed = readPermissions[role] || [];
-
-  if (!allowed.includes(moduleName)) {
+  if (!(readPermissions[role] || []).includes(moduleName)) {
     return res.status(403).json({
       error: "Tu n'as pas accès à ce module."
     });
@@ -244,19 +306,56 @@ function checkModuleAccess(req, res, next) {
   next();
 }
 
-function checkWriteAccess(req, res, next) {
+// Vérification création
+function checkCreateAccess(req, res, next) {
   const moduleName = req.params.module;
   const role = req.session.user.role;
 
-  const allowed = writePermissions[role] || [];
+  if (!(createPermissions[role] || []).includes(moduleName)) {
+    return res.status(403).json({
+      error: "Tu ne peux pas ajouter d'informations dans ce module."
+    });
+  }
 
-  if (!allowed.includes(moduleName)) {
+  next();
+}
+
+// Vérification modification
+function checkUpdateAccess(req, res, next) {
+  const moduleName = req.params.module;
+  const role = req.session.user.role;
+
+  if (!(updatePermissions[role] || []).includes(moduleName)) {
     return res.status(403).json({
       error: "Tu ne peux pas modifier ce module."
     });
   }
 
   next();
+}
+
+// Vérification suppression
+function checkDeleteAccess(req, res, next) {
+  const moduleName = req.params.module;
+  const role = req.session.user.role;
+
+  if (!(deletePermissions[role] || []).includes(moduleName)) {
+    return res.status(403).json({
+      error: "Tu ne peux pas supprimer dans ce module."
+    });
+  }
+
+  next();
+}
+
+// Vérifier les données reçues
+function validRecordData(data) {
+  return (
+    data &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    Object.keys(data).length > 0
+  );
 }
 
 // Inscription
@@ -328,7 +427,7 @@ app.post("/api/login", async (req, res) => {
       });
     }
 
-    req.session.regenerate((error) => {
+    req.session.regenerate(error => {
       if (error) {
         console.error(error);
 
@@ -339,7 +438,7 @@ app.post("/api/login", async (req, res) => {
 
       req.session.user = safeUser(user);
 
-      req.session.save((saveError) => {
+      req.session.save(saveError => {
         if (saveError) {
           console.error(saveError);
 
@@ -364,14 +463,16 @@ app.post("/api/login", async (req, res) => {
   }
 });
 
-// Vérifier le compte connecté
+// Compte connecté
 app.get("/api/me", requireLogin, (req, res) => {
-  res.json(req.session.user);
+  res.json({
+    user: req.session.user
+  });
 });
 
 // Déconnexion
 app.post("/api/logout", (req, res) => {
-  req.session.destroy((error) => {
+  req.session.destroy(error => {
     if (error) {
       return res.status(500).json({
         error: "Erreur pendant la déconnexion."
@@ -442,7 +543,7 @@ app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
   });
 });
 
-// Liste des matières
+// Matières
 app.get("/api/teacher-subjects", (req, res) => {
   res.json(teacherSubjects);
 });
@@ -510,6 +611,34 @@ app.get("/api/admin/teachers", requirePrincipal, (req, res) => {
   res.json(teachers);
 });
 
+// Filtrer les enregistrements selon le rôle
+function filterRecordsForUser(records, user) {
+  if (["principal", "principal_adjoint", "cpe", "secretariat"].includes(user.role)) {
+    return records;
+  }
+
+  if (user.role === "eleve") {
+    return records.filter(record =>
+      record.data.studentUsername === user.username
+    );
+  }
+
+  if (user.role === "parent") {
+    return records.filter(record =>
+      record.data.parentUsername === user.username
+    );
+  }
+
+  if (user.role === "professeur") {
+    return records.filter(record =>
+      record.created_by === user.id ||
+      record.data.teacherUsername === user.username
+    );
+  }
+
+  return [];
+}
+
 // Lire les données d'un module
 app.get(
   "/api/records/:module",
@@ -517,44 +646,45 @@ app.get(
   checkModuleAccess,
   (req, res) => {
     const records = db.prepare(`
-      SELECT
-        id,
-        module,
-        data,
-        created_by,
-        created_at
+      SELECT id, module, data, created_by, created_at
       FROM school_records
       WHERE module = ?
       ORDER BY id DESC
     `).all(req.params.module);
 
-    const result = records.map(record => ({
+    const parsedRecords = records.map(record => ({
       id: record.id,
       module: record.module,
       data: JSON.parse(record.data),
-      createdBy: record.created_by,
+      created_by: record.created_by,
       createdAt: record.created_at
     }));
 
-    res.json(result);
+    const filteredRecords = filterRecordsForUser(
+      parsedRecords,
+      req.session.user
+    );
+
+    res.json(filteredRecords.map(record => ({
+      id: record.id,
+      module: record.module,
+      data: record.data,
+      createdBy: record.created_by,
+      createdAt: record.createdAt
+    })));
   }
 );
 
-// Ajouter une donnée dans un module
+// Ajouter une donnée
 app.post(
   "/api/records/:module",
   requireLogin,
   checkModuleAccess,
-  checkWriteAccess,
+  checkCreateAccess,
   (req, res) => {
     const data = req.body;
 
-    if (
-      !data ||
-      typeof data !== "object" ||
-      Array.isArray(data) ||
-      Object.keys(data).length === 0
-    ) {
+    if (!validRecordData(data)) {
       return res.status(400).json({
         error: "Les informations sont invalides."
       });
@@ -591,21 +721,41 @@ app.patch(
   "/api/records/:module/:id",
   requireLogin,
   checkModuleAccess,
-  checkWriteAccess,
+  checkUpdateAccess,
   (req, res) => {
     const id = Number(req.params.id);
     const data = req.body;
+    const user = req.session.user;
 
     if (
       !Number.isInteger(id) ||
       id < 1 ||
-      !data ||
-      typeof data !== "object" ||
-      Array.isArray(data) ||
-      Object.keys(data).length === 0
+      !validRecordData(data)
     ) {
       return res.status(400).json({
         error: "Informations invalides."
+      });
+    }
+
+    const record = db.prepare(`
+      SELECT id, created_by
+      FROM school_records
+      WHERE id = ? AND module = ?
+    `).get(id, req.params.module);
+
+    if (!record) {
+      return res.status(404).json({
+        error: "Enregistrement introuvable."
+      });
+    }
+
+    // Un professeur ne modifie que ses propres enregistrements.
+    if (
+      user.role === "professeur" &&
+      record.created_by !== user.id
+    ) {
+      return res.status(403).json({
+        error: "Tu ne peux modifier que tes propres enregistrements."
       });
     }
 
@@ -636,7 +786,7 @@ app.delete(
   "/api/records/:module/:id",
   requireLogin,
   checkModuleAccess,
-  checkWriteAccess,
+  checkDeleteAccess,
   (req, res) => {
     const id = Number(req.params.id);
 
@@ -667,15 +817,11 @@ app.delete(
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "index.html")
-  );
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
 app.get("/dashboard.html", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "dashboard.html")
-  );
+  res.sendFile(path.join(__dirname, "public", "dashboard.html"));
 });
 
 // Gestion des erreurs
@@ -687,7 +833,7 @@ app.use((error, req, res, next) => {
   });
 });
 
-// Démarrage du serveur
+// Démarrage
 createPrincipal()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
