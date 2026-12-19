@@ -110,10 +110,18 @@ const roleOptions = [
 ];
 
 const subjects = [
-  "Français", "Mathématiques", "Histoire-Géographie",
-  "SVT", "Physique-Chimie", "Technologie",
-  "Anglais", "Espagnol", "Allemand", "EPS",
-  "Arts plastiques", "Éducation musicale",
+  "Français",
+  "Mathématiques",
+  "Histoire-Géographie",
+  "SVT",
+  "Physique-Chimie",
+  "Technologie",
+  "Anglais",
+  "Espagnol",
+  "Allemand",
+  "EPS",
+  "Arts plastiques",
+  "Éducation musicale",
   "Toutes les matières"
 ];
 
@@ -206,8 +214,11 @@ const navigationElement = document.getElementById("navigation");
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;",
-    '"': "&quot;", "'": "&#039;"
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
   })[c]);
 }
 
@@ -319,6 +330,7 @@ function renderDashboard() {
       <h2>Bienvenue sur ÉLYNDORIA</h2>
       <p>Retrouvez les fonctionnalités de votre espace scolaire.</p>
     </div>
+
     <div class="dashboard-grid">
       ${items.filter(item => item[0] !== "dashboard").map(([id, label]) => `
         <button class="module-card" data-open="${id}" type="button">
@@ -391,7 +403,9 @@ function renderRecordCard(record, moduleName) {
     return `<p><strong>${escapeHTML(label)} :</strong> ${escapeHTML(value)}</p>`;
   }).join("");
 
-  const edit = canEdit(moduleName) && !(currentUser.role === "professeur" && moduleName === "detention");
+  const edit = canEdit(moduleName) &&
+    !(currentUser.role === "professeur" && moduleName === "detention");
+
   const remove = canDelete(moduleName);
 
   return `
@@ -425,6 +439,7 @@ async function renderRecordModule(moduleName) {
           ${(fields[moduleName] || []).map(field =>
             renderField(field, recordBeingEdited ? recordBeingEdited.data[field[0]] : "")
           ).join("")}
+
           <div class="form-actions">
             <button type="submit" class="primary-button">
               ${editingId ? "Enregistrer" : "Ajouter"}
@@ -447,7 +462,9 @@ async function renderRecordModule(moduleName) {
           <p>${currentRecords.length} élément(s) enregistré(s)</p>
         </div>
       </div>
+
       ${formHTML}
+
       <section class="records-section">
         <h3>Informations enregistrées</h3>
         <div class="records-list">${recordsHTML}</div>
@@ -461,12 +478,15 @@ async function renderRecordModule(moduleName) {
         event.preventDefault();
 
         const data = {};
+
         for (const [key, value] of new FormData(form).entries()) {
           data[key] = value.trim();
         }
 
         for (const key of ["value", "coefficient", "duration"]) {
-          if (data[key] !== undefined && data[key] !== "") data[key] = Number(data[key]);
+          if (data[key] !== undefined && data[key] !== "") {
+            data[key] = Number(data[key]);
+          }
         }
 
         if (moduleName === "grades" &&
@@ -483,10 +503,12 @@ async function renderRecordModule(moduleName) {
         try {
           if (editingId) {
             if (!canEdit(moduleName)) throw new Error("Modification interdite.");
+
             await api(`/api/records/${moduleName}/${editingId}`, {
               method: "PATCH",
               body: JSON.stringify(data)
             });
+
             editingId = null;
             showMessage("Modification enregistrée.");
           } else {
@@ -494,9 +516,12 @@ async function renderRecordModule(moduleName) {
               method: "POST",
               body: JSON.stringify(data)
             });
+
             showMessage("Information ajoutée.");
           }
+
           renderRecordModule(moduleName);
+
         } catch (error) {
           alert(error.message);
         }
@@ -518,15 +543,18 @@ async function renderRecordModule(moduleName) {
     pageContent.querySelectorAll("[data-delete]").forEach(button => {
       button.addEventListener("click", async () => {
         if (!canDelete(moduleName)) return;
+
         if (!confirm("Veux-tu vraiment supprimer cette information ?")) return;
 
         try {
           await api(`/api/records/${moduleName}/${button.dataset.delete}`, {
             method: "DELETE"
           });
+
           editingId = null;
           showMessage("Information supprimée.");
           renderRecordModule(moduleName);
+
         } catch (error) {
           alert(error.message);
         }
@@ -548,11 +576,13 @@ async function renderRequests() {
     pageContent.innerHTML = `
       <h2>Demandes de comptes</h2>
       <p>${requests.length} demande(s) en attente</p>
+
       <div class="records-list">
         ${requests.length ? requests.map(user => `
           <article class="record-card">
             <h3>${escapeHTML(user.username)}</h3>
             <p>Compte en attente de validation</p>
+
             <label class="form-field">
               <span>Attribuer un rôle</span>
               <select id="role-${user.id}">
@@ -561,7 +591,10 @@ async function renderRequests() {
                 ).join("")}
               </select>
             </label>
-            <button type="button" data-approve="${user.id}">Valider le compte</button>
+
+            <button type="button" data-approve="${user.id}">
+              Valider le compte
+            </button>
           </article>
         `).join("") : "<p class='empty-state'>Aucune demande en attente.</p>"}
       </div>
@@ -577,13 +610,16 @@ async function renderRequests() {
             method: "PATCH",
             body: JSON.stringify({ role, active: true })
           });
+
           showMessage("Compte validé.");
           renderRequests();
+
         } catch (error) {
           alert(error.message);
         }
       });
     });
+
   } catch (error) {
     showError(error.message);
   }
@@ -598,12 +634,14 @@ async function renderSettings() {
     pageContent.innerHTML = `
       <h2>Administration</h2>
       <p>Gestion des comptes du portail.</p>
+
       <div class="records-list">
         ${users.map(user => `
           <article class="record-card">
             <h3>${escapeHTML(user.username)}</h3>
             <p>Rôle : ${escapeHTML(roleNames[user.role] || user.role)}</p>
             <p>Statut : ${user.active ? "Actif" : "En attente"}</p>
+
             ${user.role !== "principal" ? `
               <label class="form-field">
                 <span>Modifier le rôle</span>
@@ -615,7 +653,11 @@ async function renderSettings() {
                   `).join("")}
                 </select>
               </label>
-              <button type="button" data-save-user="${user.id}">Enregistrer</button>
+
+              <button type="button" data-save-user="${user.id}">
+                Enregistrer
+              </button>
+
               <button type="button" data-toggle-user="${user.id}">
                 ${user.active ? "Désactiver" : "Activer"}
               </button>
@@ -634,10 +676,15 @@ async function renderSettings() {
         try {
           await api("/api/admin/users/" + id, {
             method: "PATCH",
-            body: JSON.stringify({ role, active: Boolean(user.active) })
+            body: JSON.stringify({
+              role,
+              active: Boolean(user.active)
+            })
           });
+
           showMessage("Rôle modifié.");
           renderSettings();
+
         } catch (error) {
           alert(error.message);
         }
@@ -647,10 +694,4 @@ async function renderSettings() {
     pageContent.querySelectorAll("[data-toggle-user]").forEach(button => {
       button.addEventListener("click", async () => {
         const id = button.dataset.toggleUser;
-        const user = users.find(item => item.id === Number(id));
-
-        try {
-          await api("/api/admin/users/" + id, {
-            method: "PATCH",
-            body: JSON.stringify({
-          
+        const user
