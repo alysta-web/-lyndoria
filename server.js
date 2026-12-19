@@ -8,29 +8,20 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Configuration Render
 app.set("trust proxy", 1);
 
-// Vérification des variables Render
-if (!process.env.SESSION_SECRET) {
-  console.error("SESSION_SECRET manquant dans Render.");
+if (!process.env.SESSION_SECRET || !process.env.PRINCIPAL1_PASSWORD) {
+  console.error("SESSION_SECRET et PRINCIPAL1_PASSWORD doivent être configurés dans Render.");
   process.exit(1);
 }
 
-if (!process.env.PRINCIPAL1_PASSWORD) {
-  console.error("PRINCIPAL1_PASSWORD manquant dans Render.");
-  process.exit(1);
-}
-
-// Base de données
 const db = new Database(process.env.DB_FILE || "elyndoria.db");
-
 db.pragma("foreign_keys = ON");
+db.pragma("journal_mode = WAL");
 
-app.use(express.json({ limit: "50kb" }));
+app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: false }));
 
-// Sessions
 app.use(session({
   name: "elyndoria.sid",
   secret: process.env.SESSION_SECRET,
@@ -45,7 +36,7 @@ app.use(session({
   }
 }));
 
-// Rôles disponibles
+// Rôles
 const roles = [
   "principal",
   "principal_adjoint",
@@ -73,6 +64,69 @@ const teacherSubjects = [
   "Éducation musicale",
   "Toutes les matières"
 ];
+
+// Modules scolaires
+const modules = [
+  "students",
+  "teachers",
+  "classes",
+  "timetable",
+  "grades",
+  "homework",
+  "attendance",
+  "detention",
+  "observations",
+  "messages",
+  "agenda",
+  "documents"
+];
+
+// Autorisations de lecture par rôle
+const readPermissions = {
+  principal: modules,
+  principal_adjoint: modules,
+  cpe: [
+    "students", "classes", "attendance", "detention",
+    "observations", "messages", "agenda", "documents"
+  ],
+  professeur: [
+    "students", "classes", "teachers", "timetable",
+    "grades", "homework", "attendance", "detention",
+    "observations", "messages", "agenda", "documents"
+  ],
+  eleve: [
+    "timetable", "grades", "homework", "attendance",
+    "detention", "messages", "agenda", "documents"
+  ],
+  parent: [
+    "timetable", "grades", "homework", "attendance",
+    "messages", "agenda", "documents"
+  ],
+  secretariat: [
+    "students", "teachers", "classes", "attendance",
+    "documents", "messages", "agenda"
+  ]
+};
+
+// Autorisations d'écriture par rôle
+const writePermissions = {
+  principal: modules,
+  principal_adjoint: modules,
+  cpe: [
+    "attendance", "detention", "observations",
+    "messages", "agenda", "documents"
+  ],
+  professeur: [
+    "grades", "homework", "observations",
+    "messages", "documents"
+  ],
+  eleve: ["messages"],
+  parent: ["messages"],
+  secretariat: [
+    "students", "teachers", "classes",
+    "attendance", "documents", "messages", "agenda"
+  ]
+};
 
 // Création des tables
 db.exec(`
@@ -108,6 +162,10 @@ const findUser = db.prepare(
   "SELECT * FROM users WHERE username = ?"
 );
 
+const getUserById = db.prepare(
+  "SELECT * FROM users WHERE id = ?"
+);
+
 // Création du compte Principal
 async function createPrincipal() {
   const username = "l.sanchez";
@@ -129,26 +187,6 @@ async function createPrincipal() {
   }
 }
 
-// Vérification connexion
-function requireLogin(req, res, next) {
-  if (!req.session.user) {
-    return res.status(401).json({
-      error: "Connexion nécessaire."
-    });
-  }
-  next();
-}
-
-// Vérification Principal
-function requirePrincipal(req, res, next) {
-  if (!req.session.user || req.session.user.role !== "principal") {
-    return res.status(403).json({
-      error: "Accès réservé au Principal."
-    });
-  }
-  next();
-}
-
 // Informations publiques du compte
 function safeUser(user) {
   return {
@@ -157,6 +195,68 @@ function safeUser(user) {
     role: user.role,
     active: Boolean(user.active)
   };
+}
+
+// Vérification de connexion
+function requireLogin(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({
+      error: "Connexion nécessaire."
+    });
+  }
+
+  next();
+}
+
+// Vérification Principal
+function requirePrincipal(req, res, next) {
+  if (
+    !req.session.user ||
+    req.session.user.role !== "principal"
+  ) {
+    return res.status(403).json({
+      error: "Accès réservé au Principal."
+    });
+  }
+
+  next();
+}
+
+// Vérification des permissions d'un module
+function checkModuleAccess(req, res, next) {
+  const moduleName = req.params.module;
+  const role = req.session.user.role;
+
+  if (!modules.includes(moduleName)) {
+    return res.status(404).json({
+      error: "Module introuvable."
+    });
+  }
+
+  const allowed = readPermissions[role] || [];
+
+  if (!allowed.includes(moduleName)) {
+    return res.status(403).json({
+      error: "Tu n'as pas accès à ce module."
+    });
+  }
+
+  next();
+}
+
+function checkWriteAccess(req, res, next) {
+  const moduleName = req.params.module;
+  const role = req.session.user.role;
+
+  const allowed = writePermissions[role] || [];
+
+  if (!allowed.includes(moduleName)) {
+    return res.status(403).json({
+      error: "Tu ne peux pas modifier ce module."
+    });
+  }
+
+  next();
 }
 
 // Inscription
@@ -196,6 +296,7 @@ app.post("/api/register", async (req, res) => {
     }
 
     console.error(error);
+
     res.status(500).json({
       error: "Erreur pendant l'inscription."
     });
@@ -216,7 +317,10 @@ app.post("/api/login", async (req, res) => {
       });
     }
 
-    const valid = await bcrypt.compare(password, user.password_hash);
+    const valid = await bcrypt.compare(
+      password,
+      user.password_hash
+    );
 
     if (!valid) {
       return res.status(401).json({
@@ -227,6 +331,7 @@ app.post("/api/login", async (req, res) => {
     req.session.regenerate((error) => {
       if (error) {
         console.error(error);
+
         return res.status(500).json({
           error: "Impossible de créer la session."
         });
@@ -237,6 +342,7 @@ app.post("/api/login", async (req, res) => {
       req.session.save((saveError) => {
         if (saveError) {
           console.error(saveError);
+
           return res.status(500).json({
             error: "Impossible d'enregistrer la session."
           });
@@ -251,13 +357,14 @@ app.post("/api/login", async (req, res) => {
 
   } catch (error) {
     console.error(error);
+
     res.status(500).json({
       error: "Erreur pendant la connexion."
     });
   }
 });
 
-// Vérifier la session
+// Vérifier le compte connecté
 app.get("/api/me", requireLogin, (req, res) => {
   res.json(req.session.user);
 });
@@ -347,8 +454,12 @@ app.post("/api/admin/teachers", requirePrincipal, (req, res) => {
   const username = String(req.body.username || "").trim();
   const subject = String(req.body.subject || "");
 
-  if (!firstName || !lastName || !username ||
-      !teacherSubjects.includes(subject)) {
+  if (
+    !firstName ||
+    !lastName ||
+    !username ||
+    !teacherSubjects.includes(subject)
+  ) {
     return res.status(400).json({
       error: "Informations du professeur invalides."
     });
@@ -399,25 +510,191 @@ app.get("/api/admin/teachers", requirePrincipal, (req, res) => {
   res.json(teachers);
 });
 
+// Lire les données d'un module
+app.get(
+  "/api/records/:module",
+  requireLogin,
+  checkModuleAccess,
+  (req, res) => {
+    const records = db.prepare(`
+      SELECT
+        id,
+        module,
+        data,
+        created_by,
+        created_at
+      FROM school_records
+      WHERE module = ?
+      ORDER BY id DESC
+    `).all(req.params.module);
+
+    const result = records.map(record => ({
+      id: record.id,
+      module: record.module,
+      data: JSON.parse(record.data),
+      createdBy: record.created_by,
+      createdAt: record.created_at
+    }));
+
+    res.json(result);
+  }
+);
+
+// Ajouter une donnée dans un module
+app.post(
+  "/api/records/:module",
+  requireLogin,
+  checkModuleAccess,
+  checkWriteAccess,
+  (req, res) => {
+    const data = req.body;
+
+    if (
+      !data ||
+      typeof data !== "object" ||
+      Array.isArray(data) ||
+      Object.keys(data).length === 0
+    ) {
+      return res.status(400).json({
+        error: "Les informations sont invalides."
+      });
+    }
+
+    try {
+      const result = db.prepare(`
+        INSERT INTO school_records
+        (module, data, created_by)
+        VALUES (?, ?, ?)
+      `).run(
+        req.params.module,
+        JSON.stringify(data),
+        req.session.user.id
+      );
+
+      res.status(201).json({
+        message: "Enregistrement créé.",
+        id: result.lastInsertRowid
+      });
+
+    } catch (error) {
+      console.error(error);
+
+      res.status(500).json({
+        error: "Impossible d'enregistrer les informations."
+      });
+    }
+  }
+);
+
+// Modifier une donnée
+app.patch(
+  "/api/records/:module/:id",
+  requireLogin,
+  checkModuleAccess,
+  checkWriteAccess,
+  (req, res) => {
+    const id = Number(req.params.id);
+    const data = req.body;
+
+    if (
+      !Number.isInteger(id) ||
+      id < 1 ||
+      !data ||
+      typeof data !== "object" ||
+      Array.isArray(data) ||
+      Object.keys(data).length === 0
+    ) {
+      return res.status(400).json({
+        error: "Informations invalides."
+      });
+    }
+
+    const result = db.prepare(`
+      UPDATE school_records
+      SET data = ?
+      WHERE id = ? AND module = ?
+    `).run(
+      JSON.stringify(data),
+      id,
+      req.params.module
+    );
+
+    if (!result.changes) {
+      return res.status(404).json({
+        error: "Enregistrement introuvable."
+      });
+    }
+
+    res.json({
+      message: "Enregistrement modifié."
+    });
+  }
+);
+
+// Supprimer une donnée
+app.delete(
+  "/api/records/:module/:id",
+  requireLogin,
+  checkModuleAccess,
+  checkWriteAccess,
+  (req, res) => {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).json({
+        error: "Identifiant invalide."
+      });
+    }
+
+    const result = db.prepare(`
+      DELETE FROM school_records
+      WHERE id = ? AND module = ?
+    `).run(id, req.params.module);
+
+    if (!result.changes) {
+      return res.status(404).json({
+        error: "Enregistrement introuvable."
+      });
+    }
+
+    res.json({
+      message: "Enregistrement supprimé."
+    });
+  }
+);
+
 // Fichiers publics
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(
+    path.join(__dirname, "public", "index.html")
+  );
 });
 
 app.get("/dashboard.html", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "dashboard.html"));
+  res.sendFile(
+    path.join(__dirname, "public", "dashboard.html")
+  );
 });
 
-// Démarrage
+// Gestion des erreurs
+app.use((error, req, res, next) => {
+  console.error("Erreur serveur :", error);
+
+  res.status(500).json({
+    error: "Une erreur interne est survenue."
+  });
+});
+
+// Démarrage du serveur
 createPrincipal()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
-      console.log("ÉLYNDORIA démarré sur le port " + PORT);
+      console.log("ÉLYNDORIA 3.0 démarré sur le port " + PORT);
     });
   })
-  .catch((error) => {
+  .catch(error => {
     console.error("Erreur au démarrage :", error);
     process.exit(1);
   });
