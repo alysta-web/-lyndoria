@@ -8,6 +8,10 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Configuration Render
+app.set("trust proxy", 1);
+
+// Vérification des variables Render
 if (!process.env.SESSION_SECRET) {
   console.error("SESSION_SECRET manquant dans Render.");
   process.exit(1);
@@ -18,24 +22,30 @@ if (!process.env.PRINCIPAL1_PASSWORD) {
   process.exit(1);
 }
 
+// Base de données
 const db = new Database(process.env.DB_FILE || "elyndoria.db");
+
+db.pragma("foreign_keys = ON");
 
 app.use(express.json({ limit: "50kb" }));
 app.use(express.urlencoded({ extended: false }));
 
+// Sessions
 app.use(session({
   name: "elyndoria.sid",
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
+  proxy: true,
   cookie: {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: "auto",
     sameSite: "lax",
     maxAge: 1000 * 60 * 60 * 4
   }
 }));
 
+// Rôles disponibles
 const roles = [
   "principal",
   "principal_adjoint",
@@ -47,6 +57,7 @@ const roles = [
   "pending"
 ];
 
+// Matières
 const teacherSubjects = [
   "Français",
   "Mathématiques",
@@ -63,8 +74,7 @@ const teacherSubjects = [
   "Toutes les matières"
 ];
 
-db.pragma("foreign_keys = ON");
-
+// Création des tables
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,11 +108,11 @@ const findUser = db.prepare(
   "SELECT * FROM users WHERE username = ?"
 );
 
+// Création du compte Principal
 async function createPrincipal() {
   const username = "l.sanchez";
   const password = process.env.PRINCIPAL1_PASSWORD;
   const existing = findUser.get(username);
-
   const hash = await bcrypt.hash(password, 12);
 
   if (existing) {
@@ -119,20 +129,27 @@ async function createPrincipal() {
   }
 }
 
+// Vérification connexion
 function requireLogin(req, res, next) {
   if (!req.session.user) {
-    return res.status(401).json({ error: "Connexion nécessaire." });
+    return res.status(401).json({
+      error: "Connexion nécessaire."
+    });
   }
   next();
 }
 
+// Vérification Principal
 function requirePrincipal(req, res, next) {
   if (!req.session.user || req.session.user.role !== "principal") {
-    return res.status(403).json({ error: "Accès réservé au Principal." });
+    return res.status(403).json({
+      error: "Accès réservé au Principal."
+    });
   }
   next();
 }
 
+// Informations publiques du compte
 function safeUser(user) {
   return {
     id: user.id,
@@ -142,6 +159,7 @@ function safeUser(user) {
   };
 }
 
+// Inscription
 app.post("/api/register", async (req, res) => {
   try {
     const username = String(req.body.username || "").trim();
@@ -169,60 +187,103 @@ app.post("/api/register", async (req, res) => {
     res.status(201).json({
       message: "Demande envoyée au Principal."
     });
+
   } catch (error) {
-    res.status(409).json({
-      error: "Cet identifiant existe déjà."
-    });
-  }
-});
-
-app.post("/api/login", async (req, res) => {
-  const username = String(req.body.username || "").trim();
-  const password = String(req.body.password || "");
-
-  const user = findUser.get(username);
-
-  if (!user || !user.active) {
-    return res.status(401).json({
-      error: "Compte introuvable ou non validé."
-    });
-  }
-
-  const valid = await bcrypt.compare(password, user.password_hash);
-
-  if (!valid) {
-    return res.status(401).json({
-      error: "Identifiant ou mot de passe incorrect."
-    });
-  }
-
-  req.session.regenerate((error) => {
-    if (error) {
-      return res.status(500).json({
-        error: "Impossible de créer la session."
+    if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
+      return res.status(409).json({
+        error: "Cet identifiant existe déjà."
       });
     }
 
-    req.session.user = safeUser(user);
-
-    res.json({
-      message: "Connexion réussie.",
-      user: safeUser(user)
+    console.error(error);
+    res.status(500).json({
+      error: "Erreur pendant l'inscription."
     });
-  });
+  }
 });
 
+// Connexion
+app.post("/api/login", async (req, res) => {
+  try {
+    const username = String(req.body.username || "").trim();
+    const password = String(req.body.password || "");
+
+    const user = findUser.get(username);
+
+    if (!user || !user.active) {
+      return res.status(401).json({
+        error: "Compte introuvable ou non validé."
+      });
+    }
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+
+    if (!valid) {
+      return res.status(401).json({
+        error: "Identifiant ou mot de passe incorrect."
+      });
+    }
+
+    req.session.regenerate((error) => {
+      if (error) {
+        console.error(error);
+        return res.status(500).json({
+          error: "Impossible de créer la session."
+        });
+      }
+
+      req.session.user = safeUser(user);
+
+      req.session.save((saveError) => {
+        if (saveError) {
+          console.error(saveError);
+          return res.status(500).json({
+            error: "Impossible d'enregistrer la session."
+          });
+        }
+
+        res.json({
+          message: "Connexion réussie.",
+          user: safeUser(user)
+        });
+      });
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Erreur pendant la connexion."
+    });
+  }
+});
+
+// Vérifier la session
 app.get("/api/me", requireLogin, (req, res) => {
   res.json(req.session.user);
 });
 
+// Déconnexion
 app.post("/api/logout", (req, res) => {
-  req.session.destroy(() => {
-    res.clearCookie("elyndoria.sid");
-    res.json({ message: "Déconnexion réussie." });
+  req.session.destroy((error) => {
+    if (error) {
+      return res.status(500).json({
+        error: "Erreur pendant la déconnexion."
+      });
+    }
+
+    res.clearCookie("elyndoria.sid", {
+      httpOnly: true,
+      secure: "auto",
+      sameSite: "lax"
+    });
+
+    res.json({
+      message: "Déconnexion réussie."
+    });
   });
 });
 
+// Liste des comptes
 app.get("/api/admin/users", requirePrincipal, (req, res) => {
   const users = db.prepare(`
     SELECT id, username, role, active, created_at
@@ -233,6 +294,7 @@ app.get("/api/admin/users", requirePrincipal, (req, res) => {
   res.json(users);
 });
 
+// Modifier un compte
 app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
   const id = Number(req.params.id);
   const role = String(req.body.role || "");
@@ -257,7 +319,9 @@ app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
   }
 
   const result = db.prepare(`
-    UPDATE users SET role = ?, active = ? WHERE id = ?
+    UPDATE users
+    SET role = ?, active = ?
+    WHERE id = ?
   `).run(role, active ? 1 : 0, id);
 
   if (!result.changes) {
@@ -266,55 +330,57 @@ app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
     });
   }
 
-  res.json({ message: "Compte mis à jour." });
+  res.json({
+    message: "Compte mis à jour."
+  });
 });
 
+// Liste des matières
 app.get("/api/teacher-subjects", (req, res) => {
   res.json(teacherSubjects);
 });
 
-app.post(
-  "/api/admin/teachers",
-  requirePrincipal,
-  (req, res) => {
-    const firstName = String(req.body.firstName || "").trim();
-    const lastName = String(req.body.lastName || "").trim();
-    const username = String(req.body.username || "").trim();
-    const subject = String(req.body.subject || "");
+// Ajouter un profil professeur
+app.post("/api/admin/teachers", requirePrincipal, (req, res) => {
+  const firstName = String(req.body.firstName || "").trim();
+  const lastName = String(req.body.lastName || "").trim();
+  const username = String(req.body.username || "").trim();
+  const subject = String(req.body.subject || "");
 
-    if (!firstName || !lastName || !username ||
-        !teacherSubjects.includes(subject)) {
-      return res.status(400).json({
-        error: "Informations du professeur invalides."
-      });
-    }
-
-    const user = findUser.get(username);
-
-    if (!user || user.role !== "professeur" || !user.active) {
-      return res.status(400).json({
-        error: "Compte professeur actif introuvable."
-      });
-    }
-
-    try {
-      db.prepare(`
-        INSERT INTO teacher_profiles
-        (user_id, first_name, last_name, subject)
-        VALUES (?, ?, ?, ?)
-      `).run(user.id, firstName, lastName, subject);
-
-      res.status(201).json({
-        message: "Profil professeur créé."
-      });
-    } catch (error) {
-      res.status(409).json({
-        error: "Ce professeur possède déjà un profil."
-      });
-    }
+  if (!firstName || !lastName || !username ||
+      !teacherSubjects.includes(subject)) {
+    return res.status(400).json({
+      error: "Informations du professeur invalides."
+    });
   }
-);
 
+  const user = findUser.get(username);
+
+  if (!user || user.role !== "professeur" || !user.active) {
+    return res.status(400).json({
+      error: "Compte professeur actif introuvable."
+    });
+  }
+
+  try {
+    db.prepare(`
+      INSERT INTO teacher_profiles
+      (user_id, first_name, last_name, subject)
+      VALUES (?, ?, ?, ?)
+    `).run(user.id, firstName, lastName, subject);
+
+    res.status(201).json({
+      message: "Profil professeur créé."
+    });
+
+  } catch (error) {
+    res.status(409).json({
+      error: "Ce professeur possède déjà un profil."
+    });
+  }
+});
+
+// Liste des professeurs
 app.get("/api/admin/teachers", requirePrincipal, (req, res) => {
   const teachers = db.prepare(`
     SELECT
@@ -324,7 +390,8 @@ app.get("/api/admin/teachers", requirePrincipal, (req, res) => {
       teacher_profiles.last_name,
       teacher_profiles.subject
     FROM users
-    LEFT JOIN teacher_profiles ON users.id = teacher_profiles.user_id
+    LEFT JOIN teacher_profiles
+      ON users.id = teacher_profiles.user_id
     WHERE users.role = 'professeur'
     ORDER BY users.username
   `).all();
@@ -332,6 +399,7 @@ app.get("/api/admin/teachers", requirePrincipal, (req, res) => {
   res.json(teachers);
 });
 
+// Fichiers publics
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/", (req, res) => {
@@ -342,6 +410,7 @@ app.get("/dashboard.html", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "dashboard.html"));
 });
 
+// Démarrage
 createPrincipal()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
