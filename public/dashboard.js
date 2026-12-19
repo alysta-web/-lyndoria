@@ -211,15 +211,17 @@ const fields = {
 
 const pageContent = document.getElementById("pageContent");
 const navigationElement = document.getElementById("navigation");
+const dashboardElement = document.getElementById("dashboard");
+const loadingElement = document.getElementById("dashboardLoading");
 
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
-  })[c]);
+  })[character]);
 }
 
 async function api(url, options = {}) {
@@ -235,7 +237,7 @@ async function api(url, options = {}) {
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(result.error || "Une erreur est survenue.");
+    throw new Error(result.error || `Erreur serveur (${response.status}).`);
   }
 
   return result;
@@ -246,9 +248,11 @@ function showError(message) {
     <section class="content-panel">
       <h2>Une erreur est survenue</h2>
       <p>${escapeHTML(message)}</p>
-      <button onclick="renderPage()">Réessayer</button>
+      <button type="button" id="retryButton">Réessayer</button>
     </section>
   `;
+
+  document.getElementById("retryButton")?.addEventListener("click", renderPage);
 }
 
 function showMessage(message) {
@@ -279,7 +283,9 @@ function canWrite(moduleName) {
 }
 
 function canEdit(moduleName) {
-  if (["principal", "principal_adjoint"].includes(currentUser.role)) return true;
+  if (["principal", "principal_adjoint"].includes(currentUser.role)) {
+    return true;
+  }
 
   const permissions = {
     cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
@@ -291,7 +297,9 @@ function canEdit(moduleName) {
 }
 
 function canDelete(moduleName) {
-  if (["principal", "principal_adjoint"].includes(currentUser.role)) return true;
+  if (["principal", "principal_adjoint"].includes(currentUser.role)) {
+    return true;
+  }
 
   const permissions = {
     cpe: ["attendance", "detention", "observations"],
@@ -393,11 +401,19 @@ function renderRecordCard(record, moduleName) {
 
   const details = (fields[moduleName] || []).map(([key, label]) => {
     const value = data[key];
-    if (value === undefined || value === null || value === "") return "";
+
+    if (value === undefined || value === null || value === "") {
+      return "";
+    }
 
     if (key === "link" && /^https?:\/\//i.test(String(value))) {
-      return `<p><strong>${escapeHTML(label)} :</strong>
-        <a href="${escapeHTML(value)}" target="_blank" rel="noopener noreferrer">Ouvrir le document</a></p>`;
+      return `
+        <p><strong>${escapeHTML(label)} :</strong>
+          <a href="${escapeHTML(value)}" target="_blank" rel="noopener noreferrer">
+            Ouvrir le document
+          </a>
+        </p>
+      `;
     }
 
     return `<p><strong>${escapeHTML(label)} :</strong> ${escapeHTML(value)}</p>`;
@@ -428,6 +444,10 @@ async function renderRecordModule(moduleName) {
 
   try {
     currentRecords = await api("/api/records/" + moduleName);
+
+    if (!Array.isArray(currentRecords)) {
+      throw new Error("La réponse du serveur est incorrecte.");
+    }
 
     const editable = canWrite(moduleName);
     const recordBeingEdited = currentRecords.find(item => item.id === editingId);
@@ -502,7 +522,9 @@ async function renderRecordModule(moduleName) {
 
         try {
           if (editingId) {
-            if (!canEdit(moduleName)) throw new Error("Modification interdite.");
+            if (!canEdit(moduleName)) {
+              throw new Error("Modification interdite.");
+            }
 
             await api(`/api/records/${moduleName}/${editingId}`, {
               method: "PATCH",
@@ -521,7 +543,6 @@ async function renderRecordModule(moduleName) {
           }
 
           renderRecordModule(moduleName);
-
         } catch (error) {
           alert(error.message);
         }
@@ -554,7 +575,6 @@ async function renderRecordModule(moduleName) {
           editingId = null;
           showMessage("Information supprimée.");
           renderRecordModule(moduleName);
-
         } catch (error) {
           alert(error.message);
         }
@@ -587,7 +607,7 @@ async function renderRequests() {
               <span>Attribuer un rôle</span>
               <select id="role-${user.id}">
                 ${roleOptions.map(([value, label]) =>
-                  `<option value="${value}">${label}</option>`
+                  `<option value="${value}">${escapeHTML(label)}</option>`
                 ).join("")}
               </select>
             </label>
@@ -613,7 +633,6 @@ async function renderRequests() {
 
           showMessage("Compte validé.");
           renderRequests();
-
         } catch (error) {
           alert(error.message);
         }
@@ -648,7 +667,7 @@ async function renderSettings() {
                 <select id="user-role-${user.id}">
                   ${roleOptions.map(([value, label]) => `
                     <option value="${value}" ${user.role === value ? "selected" : ""}>
-                      ${label}
+                      ${escapeHTML(label)}
                     </option>
                   `).join("")}
                 </select>
@@ -675,23 +694,4 @@ async function renderSettings() {
 
         try {
           await api("/api/admin/users/" + id, {
-            method: "PATCH",
-            body: JSON.stringify({
-              role,
-              active: Boolean(user.active)
-            })
-          });
-
-          showMessage("Rôle modifié.");
-          renderSettings();
-
-        } catch (error) {
-          alert(error.message);
-        }
-      });
-    });
-
-    pageContent.querySelectorAll("[data-toggle-user]").forEach(button => {
-      button.addEventListener("click", async () => {
-        const id = button.dataset.toggleUser;
-        const user
+      
