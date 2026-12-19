@@ -22,6 +22,18 @@ const navigation = {
     ["documents", "Documents"],
     ["settings", "Administration"]
   ],
+  principal_adjoint: [
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["teachers", "Professeurs"],
+    ["classes", "Classes"],
+    ["timetable", "Emploi du temps"],
+    ["grades", "Notes"],
+    ["homework", "Devoirs"],
+    ["attendance", "Absences et retards"],
+    ["messages", "Messagerie"],
+    ["agenda", "Agenda"]
+  ],
   professeur: [
     ["dashboard", "Tableau de bord"],
     ["timetable", "Emploi du temps"],
@@ -54,14 +66,36 @@ const navigation = {
     ["messages", "Messagerie"],
     ["agenda", "Agenda"],
     ["documents", "Documents"]
+  ],
+  parent: [
+    ["dashboard", "Tableau de bord"],
+    ["grades", "Notes"],
+    ["homework", "Devoirs"],
+    ["attendance", "Absences"],
+    ["timetable", "Emploi du temps"],
+    ["messages", "Messagerie"],
+    ["agenda", "Agenda"],
+    ["documents", "Documents"]
+  ],
+  secretariat: [
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["teachers", "Professeurs"],
+    ["classes", "Classes"],
+    ["attendance", "Absences et retards"],
+    ["documents", "Documents"],
+    ["messages", "Messagerie"]
   ]
 };
 
 const roleNames = {
   principal: "Principal",
+  principal_adjoint: "Principal adjoint",
   professeur: "Professeur",
-  cpe: "CPE",
+  cpe: "Conseiller principal d'éducation",
   eleve: "Élève",
+  parent: "Parent",
+  secretariat: "Secrétariat",
   pending: "En attente"
 };
 
@@ -96,7 +130,7 @@ async function request(url, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || data.message || "Une erreur est survenue.");
+    throw new Error(data.error || data.message || `Erreur HTTP ${response.status}`);
   }
 
   return data;
@@ -113,11 +147,14 @@ function escapeHTML(value) {
 }
 
 function showError(message) {
-  const content = document.getElementById("pageContent");
-  content.innerHTML = `
+  document.getElementById("dashboardLoading").hidden = true;
+  document.getElementById("dashboard").hidden = false;
+
+  document.getElementById("pageContent").innerHTML = `
     <div class="school-card">
-      <h2>Une erreur est survenue</h2>
+      <h2>Impossible de charger votre espace</h2>
       <p>${escapeHTML(message)}</p>
+      <button onclick="location.reload()">Réessayer</button>
     </div>`;
 }
 
@@ -126,12 +163,12 @@ function renderNavigation() {
   const links = navigation[currentUser.role];
 
   if (!links) {
-    showError("Ce rôle n'est pas encore configuré.");
+    showError("Le rôle de ce compte n'est pas configuré.");
     return;
   }
 
   container.innerHTML = links.map(([id, label]) => `
-    <button class="nav-button" data-page="${id}">
+    <button type="button" class="nav-button" data-page="${id}">
       ${escapeHTML(label)}
     </button>
   `).join("");
@@ -199,7 +236,7 @@ function renderPage(page) {
     </div>
     <div class="school-card">
       <h3>Module à développer</h3>
-      <p>Cette fonctionnalité n'est pas encore opérationnelle. Aucune donnée fictive n'est affichée.</p>
+      <p>Cette fonctionnalité n'est pas encore opérationnelle.</p>
     </div>`;
 }
 
@@ -236,8 +273,11 @@ async function renderRequests() {
               <option value="eleve">Élève</option>
               <option value="professeur">Professeur</option>
               <option value="cpe">CPE</option>
+              <option value="parent">Parent</option>
+              <option value="secretariat">Secrétariat</option>
+              <option value="principal_adjoint">Principal adjoint</option>
             </select>
-            <button data-accept="${user.id}">Accepter le compte</button>
+            <button type="button" data-accept="${user.id}">Accepter le compte</button>
           </div>
         `).join("")}
       </div>`;
@@ -281,7 +321,7 @@ async function renderUsers() {
             <h3>${escapeHTML(user.username)}</h3>
             <p>Rôle actuel : ${escapeHTML(roleNames[user.role] || user.role)}</p>
             <label for="role-${user.id}">Rôle</label>
-            <select id="role-${user.id}">
+            <select id="role-${user.id}" ${user.role === "principal" ? "disabled" : ""}>
               ${Object.entries(roleNames).map(([value, label]) => `
                 <option value="${value}" ${user.role === value ? "selected" : ""}>
                   ${escapeHTML(label)}
@@ -289,10 +329,11 @@ async function renderUsers() {
               `).join("")}
             </select>
             <label class="checkbox-label">
-              <input type="checkbox" id="active-${user.id}" ${user.active ? "checked" : ""}>
+              <input type="checkbox" id="active-${user.id}"
+                ${user.active ? "checked" : ""} ${user.role === "principal" ? "disabled" : ""}>
               Compte actif
             </label>
-            <button data-save="${user.id}">Enregistrer</button>
+            ${user.role !== "principal" ? `<button type="button" data-save="${user.id}">Enregistrer</button>` : ""}
           </div>
         `).join("")}
       </div>`;
@@ -323,18 +364,19 @@ async function renderUsers() {
 async function logout() {
   try {
     await request("/api/logout", { method: "POST" });
-  } finally {
-    window.location.replace("/");
+  } catch (error) {
+    console.error(error);
   }
+  window.location.replace("/");
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
   try {
-    currentUser = await request("/api/me");
+    const response = await request("/api/me");
+    currentUser = response;
 
     if (!currentUser || !currentUser.active) {
-      window.location.replace("/");
-      return;
+      throw new Error("Session invalide ou compte inactif.");
     }
 
     document.getElementById("welcomeTitle").textContent =
@@ -350,7 +392,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("dashboard").hidden = false;
 
     document.getElementById("logoutButton").addEventListener("click", logout);
+
   } catch (error) {
-    window.location.replace("/");
+    showError(error.message);
   }
 });
