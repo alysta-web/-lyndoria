@@ -815,3 +815,202 @@ async function renderRequests() {
               type="button"
               data-approve="${user.id}">
               Valide
+r</button>
+          </article>
+        `).join("") : `
+          <p class="empty-state">
+            Aucune demande de compte en attente.
+          </p>
+        `}
+      </div>
+    `;
+
+    pageContent.querySelectorAll("[data-approve]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const id = button.dataset.approve;
+        const role = document.getElementById(`role-${id}`).value;
+
+        try {
+          await api(`/api/admin/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              role,
+              active: true
+            })
+          });
+
+          showMessage("Compte validé avec succès.");
+          await renderRequests();
+
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function renderSettings() {
+  pageContent.innerHTML = `
+    <h2>Administration des comptes</h2>
+    <p>Chargement...</p>
+  `;
+
+  try {
+    const users = await api("/api/admin/users");
+
+    pageContent.innerHTML = `
+      <h2>Administration des comptes</h2>
+
+      <div class="records-list">
+        ${users.map(user => `
+          <article class="record-card">
+            <h3>${escapeHTML(user.username)}</h3>
+            <p>Rôle : ${escapeHTML(roleNames[user.role] || user.role)}</p>
+            <p>Statut : ${user.active ? "Actif" : "Inactif"}</p>
+
+            <label class="form-field">
+              <span>Modifier le rôle</span>
+              <select id="role-${user.id}">
+                ${roleOptions.map(([value, label]) => `
+                  <option value="${value}" ${user.role === value ? "selected" : ""}>
+                    ${escapeHTML(label)}
+                  </option>
+                `).join("")}
+              </select>
+            </label>
+
+            <button type="button" data-save-user="${user.id}">
+              Enregistrer le rôle
+            </button>
+
+            <button type="button" data-toggle-user="${user.id}">
+              ${user.active ? "Désactiver" : "Activer"}
+            </button>
+          </article>
+        `).join("")}
+      </div>
+    `;
+
+    pageContent.querySelectorAll("[data-save-user]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const id = button.dataset.saveUser;
+        const role = document.getElementById(`role-${id}`).value;
+
+        try {
+          await api(`/api/admin/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              role,
+              active: Boolean(users.find(user => user.id === Number(id))?.active)
+            })
+          });
+
+          showMessage("Rôle modifié.");
+          await renderSettings();
+
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+    pageContent.querySelectorAll("[data-toggle-user]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const id = Number(button.dataset.toggleUser);
+        const user = users.find(item => item.id === id);
+
+        try {
+          await api(`/api/admin/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              role: user.role,
+              active: !user.active
+            })
+          });
+
+          showMessage("Statut du compte modifié.");
+          await renderSettings();
+
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function renderPage() {
+  renderNavigation();
+
+  if (currentPage === "dashboard") {
+    renderDashboard();
+    return;
+  }
+
+  if (currentPage === "requests") {
+    await renderRequests();
+    return;
+  }
+
+  if (currentPage === "settings") {
+    await renderSettings();
+    return;
+  }
+
+  if (moduleNames[currentPage]) {
+    await renderRecordModule(currentPage);
+    return;
+  }
+
+  pageContent.innerHTML = "<p>Page introuvable.</p>";
+}
+
+async function initializeDashboard() {
+  try {
+    const result = await api("/api/me");
+
+    currentUser = result.user;
+
+    if (!currentUser) {
+      window.location.href = "/";
+      return;
+    }
+
+    await loadMySubjects();
+
+    document.getElementById("welcomeTitle").textContent =
+      `Bienvenue, ${currentUser.username}`;
+
+    document.getElementById("userRole").textContent =
+      roleNames[currentUser.role] || currentUser.role;
+
+    document.getElementById("logoutButton").addEventListener(
+      "click",
+      async () => {
+        try {
+          await api("/api/logout", { method: "POST" });
+          window.location.href = "/";
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+    );
+
+    dashboardElement.hidden = false;
+    loadingElement.hidden = true;
+
+    await renderPage();
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", initializeDashboard);
