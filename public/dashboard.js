@@ -5,6 +5,7 @@ let currentUser = null;
 let currentPage = "dashboard";
 let editingId = null;
 let currentRecords = [];
+let mySubjects = [];
 
 const moduleNames = {
   students: "Élèves",
@@ -22,13 +23,45 @@ const moduleNames = {
 };
 
 const navigation = {
-  principal: [["dashboard", "Tableau de bord"], ["requests", "Demandes de comptes"], ...Object.entries(moduleNames), ["settings", "Administration"]],
+  principal: [
+    ["dashboard", "Tableau de bord"],
+    ["requests", "Demandes de comptes"],
+    ...Object.entries(moduleNames),
+    ["settings", "Administration"]
+  ],
   principal_adjoint: [["dashboard", "Tableau de bord"], ...Object.entries(moduleNames)],
-  cpe: [["dashboard", "Tableau de bord"], ["students", "Élèves"], ["classes", "Classes"], ["attendance", "Absences et retards"], ["detention", "Heures de colle"], ["observations", "Observations"], ["messages", "Messagerie"], ["agenda", "Agenda"], ["documents", "Documents"]],
-  professeur: [["dashboard", "Tableau de bord"], ["students", "Élèves"], ["classes", "Classes"], ["timetable", "Emploi du temps"], ["grades", "Notes"], ["homework", "Devoirs"], ["attendance", "Absences et retards"], ["detention", "Heures de colle"], ["observations", "Observations"], ["messages", "Messagerie"], ["agenda", "Agenda"], ["documents", "Documents"]],
-  eleve: [["dashboard", "Tableau de bord"], ["timetable", "Emploi du temps"], ["grades", "Notes"], ["homework", "Devoirs"], ["attendance", "Absences"], ["detention", "Heures de colle"], ["agenda", "Agenda"], ["documents", "Documents"]],
-  parent: [["dashboard", "Tableau de bord"], ["timetable", "Emploi du temps"], ["grades", "Notes"], ["homework", "Devoirs"], ["attendance", "Absences"], ["detention", "Heures de colle"], ["agenda", "Agenda"], ["documents", "Documents"]],
-  secretariat: [["dashboard", "Tableau de bord"], ["students", "Élèves"], ["teachers", "Professeurs"], ["classes", "Classes"], ["attendance", "Absences et retards"], ["messages", "Messagerie"], ["agenda", "Agenda"], ["documents", "Documents"]]
+  cpe: [
+    ["dashboard", "Tableau de bord"], ["students", "Élèves"],
+    ["classes", "Classes"], ["attendance", "Absences et retards"],
+    ["detention", "Heures de colle"], ["observations", "Observations"],
+    ["messages", "Messagerie"], ["agenda", "Agenda"], ["documents", "Documents"]
+  ],
+  professeur: [
+    ["dashboard", "Tableau de bord"], ["students", "Élèves"],
+    ["classes", "Classes"], ["timetable", "Emploi du temps"],
+    ["grades", "Notes"], ["homework", "Devoirs"],
+    ["attendance", "Absences et retards"], ["detention", "Heures de colle"],
+    ["observations", "Observations"], ["messages", "Messagerie"],
+    ["agenda", "Agenda"], ["documents", "Documents"]
+  ],
+  eleve: [
+    ["dashboard", "Tableau de bord"], ["timetable", "Emploi du temps"],
+    ["grades", "Notes"], ["homework", "Devoirs"],
+    ["attendance", "Absences"], ["detention", "Heures de colle"],
+    ["agenda", "Agenda"], ["documents", "Documents"]
+  ],
+  parent: [
+    ["dashboard", "Tableau de bord"], ["timetable", "Emploi du temps"],
+    ["grades", "Notes"], ["homework", "Devoirs"],
+    ["attendance", "Absences"], ["detention", "Heures de colle"],
+    ["agenda", "Agenda"], ["documents", "Documents"]
+  ],
+  secretariat: [
+    ["dashboard", "Tableau de bord"], ["students", "Élèves"],
+    ["teachers", "Professeurs"], ["classes", "Classes"],
+    ["attendance", "Absences et retards"], ["messages", "Messagerie"],
+    ["agenda", "Agenda"], ["documents", "Documents"]
+  ]
 };
 
 const roleNames = {
@@ -65,7 +98,7 @@ const fields = {
   ],
   teachers: [
     ["firstName", "Prénom"], ["lastName", "Nom"],
-    ["subject", "Matière", "select", subjects],
+    ["subject", "Matière attribuée", "select", subjects],
     ["username", "Identifiant du compte"]
   ],
   classes: [
@@ -216,8 +249,17 @@ function canDelete(module) {
 }
 
 function getRecordData(record) {
-  // Compatible avec les deux formats de réponse du serveur.
   return record.data || record;
+}
+
+async function loadMySubjects() {
+  if (currentUser.role !== "professeur") {
+    mySubjects = [];
+    return;
+  }
+
+  const result = await api("/api/my-subjects");
+  mySubjects = result.subjects || [];
 }
 
 function renderNavigation() {
@@ -248,6 +290,13 @@ function renderDashboard() {
       <p class="eyebrow">VOTRE ESPACE</p>
       <h2>Bienvenue sur ÉLYNDORIA</h2>
       <p>Retrouvez les fonctionnalités de votre espace scolaire.</p>
+      ${currentUser.role === "professeur" ? `
+        <div class="record-card">
+          <h3>Mes matières</h3>
+          ${mySubjects.length
+            ? mySubjects.map(s => `<p>• ${escapeHTML(s)}</p>`).join("")
+            : "<p>Aucune matière ne vous a encore été attribuée. Contactez le principal.</p>"}
+        </div>` : ""}
     </div>
     <div class="dashboard-grid">
       ${items.filter(item => item[0] !== "dashboard").map(([id, label]) => `
@@ -286,7 +335,8 @@ function renderField(field, value = "") {
         <select name="${name}" required>
           <option value="">Choisir...</option>
           ${options.map(option => `
-            <option value="${escapeHTML(option)}" ${value === option ? "selected" : ""}>
+            <option value="${escapeHTML(option)}"
+              ${value === option ? "selected" : ""}>
               ${escapeHTML(option)}
             </option>`).join("")}
         </select>
@@ -336,6 +386,12 @@ function renderRecordCard(record, module) {
 
 async function renderRecordModule(module) {
   const title = moduleNames[module];
+
+  if (currentUser.role === "professeur" &&
+      ["homework", "grades"].includes(module)) {
+    await loadMySubjects();
+  }
+
   pageContent.innerHTML = `<h2>${escapeHTML(title)}</h2><p>Chargement...</p>`;
 
   try {
@@ -353,9 +409,18 @@ async function renderRecordModule(module) {
       <section class="module-form-panel">
         <h3>${editingId ? "Modifier une information" : "Ajouter une information"}</h3>
         <form id="recordForm" class="record-form">
-          ${(fields[module] || []).map(field =>
-            renderField(field, recordData[field[0]] ?? "")
-          ).join("")}
+          ${(fields[module] || []).map(field => {
+            if (field[0] === "subject" &&
+                currentUser.role === "professeur" &&
+                ["homework", "grades"].includes(module)) {
+              return renderField(
+                ["subject", "Matière", "select", mySubjects],
+                recordData.subject || mySubjects[0] || ""
+              );
+            }
+
+            return renderField(field, recordData[field[0]] ?? "");
+          }).join("")}
           <div class="form-actions">
             <button type="submit" class="primary-button">
               ${editingId ? "Enregistrer" : "Ajouter"}
@@ -388,8 +453,8 @@ async function renderRecordModule(module) {
     if (form) {
       form.addEventListener("submit", async event => {
         event.preventDefault();
-        const data = {};
 
+        const data = {};
         for (const [key, value] of new FormData(form).entries()) {
           data[key] = value.trim();
         }
@@ -401,7 +466,7 @@ async function renderRecordModule(module) {
         }
 
         if (module === "grades" &&
-          (data.value < 0 || data.value > 20 || data.coefficient <= 0)) {
+            (data.value < 0 || data.value > 20 || data.coefficient <= 0)) {
           alert("La note doit être entre 0 et 20 et le coefficient supérieur à zéro.");
           return;
         }
@@ -462,7 +527,6 @@ async function renderRecordModule(module) {
         }
       });
     });
-
   } catch (error) {
     showError(error.message);
   }
@@ -546,124 +610,4 @@ async function renderSettings() {
               </label>
               <button type="button" data-save-user="${user.id}">Enregistrer</button>
               <button type="button" data-toggle-user="${user.id}">
-                ${user.active ? "Désactiver" : "Activer"}
-              </button>` : ""}
-          </article>`).join("")}
-      </div>`;
-
-    pageContent.querySelectorAll("[data-save-user]").forEach(button => {
-      button.addEventListener("click", async () => {
-        const id = Number(button.dataset.saveUser);
-        const role = document.getElementById("user-role-" + id).value;
-        const user = users.find(item => item.id === id);
-
-        try {
-          await api("/api/admin/users/" + id, {
-            method: "PATCH",
-            body: JSON.stringify({ role, active: Boolean(user.active) })
-          });
-          showMessage("Rôle modifié.");
-          await renderSettings();
-        } catch (error) {
-          alert(error.message);
-        }
-      });
-    });
-
-    pageContent.querySelectorAll("[data-toggle-user]").forEach(button => {
-      button.addEventListener("click", async () => {
-        const id = Number(button.dataset.toggleUser);
-        const user = users.find(item => item.id === id);
-        const role = document.getElementById("user-role-" + id).value;
-
-        try {
-          await api("/api/admin/users/" + id, {
-
-            method: "PATCH",
-            body: JSON.stringify({
-              role,
-              active: !user.active
-            })
-          });
-
-          showMessage("Statut du compte modifié.");
-          await renderSettings();
-        } catch (error) {
-          alert(error.message);
-        }
-      });
-    });
-
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-function renderPage() {
-  renderNavigation();
-
-  if (currentPage === "dashboard") {
-    renderDashboard();
-    return;
-  }
-
-  if (currentPage === "requests") {
-    renderRequests();
-    return;
-  }
-
-  if (currentPage === "settings") {
-    renderSettings();
-    return;
-  }
-
-  if (moduleNames[currentPage]) {
-    renderRecordModule(currentPage);
-    return;
-  }
-
-  pageContent.innerHTML = "<p>Cette rubrique n'est pas disponible.</p>";
-}
-
-async function initializeDashboard() {
-  try {
-    const result = await api("/api/me");
-
-    currentUser = result.user || result;
-
-    if (!currentUser || !currentUser.role) {
-      throw new Error("Impossible de récupérer votre compte.");
-    }
-
-    if (currentUser.active === false) {
-      throw new Error("Votre compte est en attente de validation.");
-    }
-
-    document.getElementById("welcomeTitle").textContent =
-      "Bienvenue, " + (currentUser.username || "utilisateur");
-
-    document.getElementById("userRole").textContent =
-      roleNames[currentUser.role] || "Espace scolaire";
-
-    dashboardElement.hidden = false;
-    loadingElement.hidden = true;
-
-    document.getElementById("logoutButton").addEventListener("click", async () => {
-      try {
-        await api("/api/logout", { method: "POST" });
-        window.location.href = "/";
-      } catch (error) {
-        alert(error.message);
-      }
-    });
-
-    renderPage();
-
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-document.addEventListener("DOMContentLoaded", initializeDashboard);
-
-    
+                ${user.active ? "Dés
