@@ -16,32 +16,27 @@ const SESSION_SECRET = process.env.SESSION_SECRET;
 const PRINCIPAL1_PASSWORD = process.env.PRINCIPAL1_PASSWORD;
 
 if (!SESSION_SECRET || !PRINCIPAL1_PASSWORD) {
-  console.error(
-    "ERREUR : configure SESSION_SECRET et PRINCIPAL1_PASSWORD dans Render."
-  );
+  console.error("Configure SESSION_SECRET et PRINCIPAL1_PASSWORD dans Render.");
   process.exit(1);
 }
 
-app.use(
-  session({
-    name: "elyndoria.sid",
-    secret: SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 1000 * 60 * 60 * 8
-    }
-  })
+app.use(session({
+  name: "elyndoria.sid",
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 1000 * 60 * 60 * 8
+  }
+}));
+
+const db = new Database(
+  process.env.DB_FILE || path.join(__dirname, "elyndoria-v3.db")
 );
 
-// Base de données
-const dbPath =
-  process.env.DB_FILE || path.join(__dirname, "elyndoria-v3.db");
-
-const db = new Database(dbPath);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
@@ -67,34 +62,29 @@ db.exec(`
 `);
 
 const modules = [
-  "students",
-  "teachers",
-  "classes",
-  "timetable",
-  "grades",
-  "homework",
-  "attendance",
-  "detention",
-  "observations",
-  "messages",
-  "agenda",
-  "documents"
+  "students", "teachers", "classes", "timetable",
+  "grades", "homework", "attendance", "detention",
+  "observations", "messages", "agenda", "documents"
 ];
 
-const allModules = [...modules];
+const subjects = [
+  "Français", "Mathématiques", "Histoire-Géographie",
+  "SVT", "Physique-Chimie", "Technologie", "Anglais",
+  "Espagnol", "Allemand", "EPS", "Arts plastiques",
+  "Éducation musicale", "Toutes les matières"
+];
 
 const readPermissions = {
-  principal: allModules,
-  principal_adjoint: allModules,
+  principal: modules,
+  principal_adjoint: modules,
   cpe: [
     "students", "classes", "attendance", "detention",
-    "observations", "messages", "agenda", "documents",
-    "timetable"
+    "observations", "messages", "agenda", "documents", "timetable"
   ],
   professeur: [
-    "students", "classes", "timetable", "grades",
-    "homework", "attendance", "detention",
-    "observations", "messages", "agenda", "documents"
+    "students", "classes", "timetable", "grades", "homework",
+    "attendance", "detention", "observations", "messages",
+    "agenda", "documents"
   ],
   eleve: [
     "timetable", "grades", "homework", "attendance",
@@ -111,71 +101,33 @@ const readPermissions = {
 };
 
 const createPermissions = {
-  principal: allModules,
-  principal_adjoint: allModules,
-  cpe: [
-    "attendance", "detention", "observations",
-    "messages", "agenda", "documents"
-  ],
-  professeur: [
-    "grades", "homework", "detention",
-    "observations", "messages", "documents"
-  ],
+  principal: modules,
+  principal_adjoint: modules,
+  cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
+  professeur: ["grades", "homework", "detention", "observations", "messages", "documents"],
   eleve: [],
   parent: [],
-  secretariat: [
-    "students", "teachers", "classes",
-    "attendance", "messages", "agenda", "documents"
-  ]
+  secretariat: ["students", "teachers", "classes", "attendance", "messages", "agenda", "documents"]
 };
 
 const updatePermissions = {
-  principal: allModules,
-  principal_adjoint: allModules,
-  cpe: [
-    "attendance", "detention", "observations",
-    "messages", "agenda", "documents"
-  ],
-  professeur: [
-    "grades", "homework", "observations",
-    "messages", "documents"
-  ],
+  principal: modules,
+  principal_adjoint: modules,
+  cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
+  professeur: ["grades", "homework", "observations", "messages", "documents"],
   eleve: [],
   parent: [],
-  secretariat: [
-    "students", "teachers", "classes",
-    "attendance", "messages", "agenda", "documents"
-  ]
+  secretariat: ["students", "teachers", "classes", "attendance", "messages", "agenda", "documents"]
 };
 
 const deletePermissions = {
-  principal: allModules,
-  principal_adjoint: allModules,
-  cpe: [
-    "attendance", "detention", "observations",
-    "messages", "agenda", "documents"
-  ],
-  professeur: [
-    "grades", "homework", "observations",
-    "messages", "documents"
-  ],
+  principal: modules,
+  principal_adjoint: modules,
+  cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
+  professeur: ["grades", "homework", "observations"],
   eleve: [],
   parent: [],
-  secretariat: [
-    "students", "teachers", "classes",
-    "attendance", "messages", "agenda", "documents"
-  ]
-};
-
-const roleNames = {
-  principal: "Principal",
-  principal_adjoint: "Principal adjoint",
-  cpe: "CPE",
-  professeur: "Professeur",
-  eleve: "Élève",
-  parent: "Parent",
-  secretariat: "Secrétariat",
-  pending: "En attente"
+  secretariat: ["students", "teachers", "classes", "attendance"]
 };
 
 function getUser(req) {
@@ -184,18 +136,14 @@ function getUser(req) {
 
 function requireLogin(req, res, next) {
   if (!getUser(req)) {
-    return res.status(401).json({
-      error: "Vous devez vous connecter."
-    });
+    return res.status(401).json({ error: "Vous devez vous connecter." });
   }
   next();
 }
 
 function requirePrincipal(req, res, next) {
   if (!getUser(req) || getUser(req).role !== "principal") {
-    return res.status(403).json({
-      error: "Accès réservé au principal."
-    });
+    return res.status(403).json({ error: "Accès réservé au principal." });
   }
   next();
 }
@@ -204,9 +152,9 @@ function validModule(module) {
   return modules.includes(module);
 }
 
-function canAccess(role, permission, module) {
-  return Array.isArray(permission[role]) &&
-    permission[role].includes(module);
+function canAccess(role, permissions, module) {
+  return Array.isArray(permissions[role]) &&
+    permissions[role].includes(module);
 }
 
 function parseRecord(row) {
@@ -216,6 +164,33 @@ function parseRecord(row) {
     created_at: row.created_at,
     updated_at: row.updated_at
   };
+}
+
+function getTeacherSubjects(username) {
+  const rows = db.prepare(`
+    SELECT data FROM school_records WHERE module = 'teachers'
+  `).all();
+
+  return [...new Set(
+    rows
+      .map(row => JSON.parse(row.data))
+      .filter(teacher =>
+        String(teacher.username || "").trim().toLowerCase() ===
+        String(username).trim().toLowerCase()
+      )
+      .map(teacher => teacher.subject)
+      .filter(subject => subjects.includes(subject))
+  )];
+}
+
+function professorCanUseSubject(user, module, subject) {
+  if (user.role !== "professeur") return true;
+  if (!["homework", "grades"].includes(module)) return true;
+
+  const assigned = getTeacherSubjects(user.username);
+
+  return assigned.includes("Toutes les matières") ||
+    assigned.includes(subject);
 }
 
 function studentOrParentCanSee(user, data) {
@@ -235,37 +210,30 @@ function studentOrParentCanSee(user, data) {
     data.parent
   ].filter(Boolean).map(value => String(value).toLowerCase());
 
-  if (user.role === "eleve") {
-    return studentIds.includes(username);
-  }
-
-  if (user.role === "parent") {
-    return parentIds.includes(username);
-  }
+  if (user.role === "eleve") return studentIds.includes(username);
+  if (user.role === "parent") return parentIds.includes(username);
 
   return true;
 }
 
-// Création du compte principal
 async function createPrincipal() {
-  const existing = db
-    .prepare("SELECT id FROM users WHERE username = ?")
-    .get("l.sanchez");
+  const existing = db.prepare(
+    "SELECT id FROM users WHERE username = ?"
+  ).get("l.sanchez");
 
   if (!existing) {
     const hash = await bcrypt.hash(PRINCIPAL1_PASSWORD, 12);
 
     db.prepare(`
       INSERT INTO users (username, password_hash, role, active)
-      VALUES (?, ?, ?, 1)
-    `).run("l.sanchez", hash, "principal");
+      VALUES (?, ?, 'principal', 1)
+    `).run("l.sanchez", hash);
 
     console.log("Compte principal créé.");
   }
 }
 
-// Inscription : le rôle reste en attente.
-// Seul le principal peut ensuite attribuer un rôle.
+// INSCRIPTION
 app.post("/api/register", async (req, res) => {
   try {
     const username = String(req.body.username || "").trim();
@@ -273,7 +241,7 @@ app.post("/api/register", async (req, res) => {
 
     if (username.length < 3 || username.length > 40) {
       return res.status(400).json({
-        error: "Le nom d'utilisateur doit contenir entre 3 et 40 caractères."
+        error: "Identifiant : entre 3 et 40 caractères."
       });
     }
 
@@ -283,14 +251,12 @@ app.post("/api/register", async (req, res) => {
       });
     }
 
-    const existing = db
-      .prepare("SELECT id FROM users WHERE username = ?")
-      .get(username);
+    const existing = db.prepare(
+      "SELECT id FROM users WHERE username = ?"
+    ).get(username);
 
     if (existing) {
-      return res.status(409).json({
-        error: "Ce nom d'utilisateur existe déjà."
-      });
+      return res.status(409).json({ error: "Cet identifiant existe déjà." });
     }
 
     const hash = await bcrypt.hash(password, 12);
@@ -301,23 +267,23 @@ app.post("/api/register", async (req, res) => {
     `).run(username, hash);
 
     res.status(201).json({
-      message: "Demande envoyée. Elle doit être validée par le principal."
+      message: "Demande envoyée au principal."
     });
   } catch (error) {
-    console.error("Erreur inscription :", error);
+    console.error(error);
     res.status(500).json({ error: "Impossible de créer le compte." });
   }
 });
 
-// Connexion
+// CONNEXION
 app.post("/api/login", async (req, res) => {
   try {
     const username = String(req.body.username || "").trim();
     const password = String(req.body.password || "");
 
-    const user = db.prepare(`
-      SELECT * FROM users WHERE username = ?
-    `).get(username);
+    const user = db.prepare(
+      "SELECT * FROM users WHERE username = ?"
+    ).get(username);
 
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({
@@ -331,7 +297,7 @@ app.post("/api/login", async (req, res) => {
       });
     }
 
-    req.session.regenerate((error) => {
+    req.session.regenerate(error => {
       if (error) {
         return res.status(500).json({
           error: "Impossible d'ouvrir la session."
@@ -351,19 +317,19 @@ app.post("/api/login", async (req, res) => {
       });
     });
   } catch (error) {
-    console.error("Erreur connexion :", error);
+    console.error(error);
     res.status(500).json({ error: "Erreur pendant la connexion." });
   }
 });
 
-// Utilisateur connecté
+// UTILISATEUR CONNECTÉ
 app.get("/api/me", requireLogin, (req, res) => {
   res.json({ user: getUser(req) });
 });
 
-// Déconnexion
+// DÉCONNEXION
 app.post("/api/logout", requireLogin, (req, res) => {
-  req.session.destroy((error) => {
+  req.session.destroy(error => {
     if (error) {
       return res.status(500).json({
         error: "Impossible de fermer la session."
@@ -375,12 +341,11 @@ app.post("/api/logout", requireLogin, (req, res) => {
   });
 });
 
-// Gestion des comptes : principal uniquement
+// COMPTES
 app.get("/api/admin/users", requirePrincipal, (req, res) => {
   const users = db.prepare(`
     SELECT id, username, role, active, created_at
-    FROM users
-    ORDER BY created_at DESC
+    FROM users ORDER BY created_at DESC
   `).all();
 
   res.json(users);
@@ -392,25 +357,14 @@ app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
   const active = req.body.active;
 
   const allowedRoles = [
-    "principal_adjoint",
-    "cpe",
-    "professeur",
-    "eleve",
-    "parent",
-    "secretariat",
-    "pending"
+    "principal_adjoint", "cpe", "professeur",
+    "eleve", "parent", "secretariat", "pending"
   ];
 
-  if (!Number.isInteger(id) || id < 1) {
-    return res.status(400).json({ error: "Identifiant invalide." });
-  }
-
-  if (!allowedRoles.includes(role)) {
-    return res.status(400).json({ error: "Rôle invalide." });
-  }
-
-  if (typeof active !== "boolean") {
-    return res.status(400).json({ error: "État du compte invalide." });
+  if (!Number.isInteger(id) || id < 1 ||
+      !allowedRoles.includes(role) ||
+      typeof active !== "boolean") {
+    return res.status(400).json({ error: "Données invalides." });
   }
 
   const target = db.prepare(
@@ -423,7 +377,7 @@ app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
 
   if (target.role === "principal" || target.username === "l.sanchez") {
     return res.status(403).json({
-      error: "Le compte principal ne peut pas être modifié ici."
+      error: "Le compte principal ne peut pas être modifié."
     });
   }
 
@@ -434,7 +388,18 @@ app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
   res.json({ message: "Compte mis à jour." });
 });
 
-// Lecture des modules
+// MATIÈRES DU PROFESSEUR CONNECTÉ
+app.get("/api/my-subjects", requireLogin, (req, res) => {
+  const user = getUser(req);
+
+  if (user.role !== "professeur") {
+    return res.status(403).json({ error: "Accès réservé aux professeurs." });
+  }
+
+  res.json({ subjects: getTeacherSubjects(user.username) });
+});
+
+// LECTURE DES MODULES
 app.get("/api/records/:module", requireLogin, (req, res) => {
   const module = req.params.module;
   const user = getUser(req);
@@ -449,8 +414,7 @@ app.get("/api/records/:module", requireLogin, (req, res) => {
 
   const rows = db.prepare(`
     SELECT * FROM school_records
-    WHERE module = ?
-    ORDER BY id DESC
+    WHERE module = ? ORDER BY id DESC
   `).all(module);
 
   let records = rows.map(parseRecord);
@@ -461,10 +425,20 @@ app.get("/api/records/:module", requireLogin, (req, res) => {
     );
   }
 
+  if (user.role === "professeur" &&
+      ["homework", "grades"].includes(module)) {
+    const assigned = getTeacherSubjects(user.username);
+
+    records = records.filter(record =>
+      assigned.includes("Toutes les matières") ||
+      assigned.includes(record.subject)
+    );
+  }
+
   res.json(records);
 });
 
-// Création d'une fiche
+// CRÉATION D'UNE FICHE
 app.post("/api/records/:module", requireLogin, (req, res) => {
   const module = req.params.module;
   const user = getUser(req);
@@ -482,6 +456,12 @@ app.post("/api/records/:module", requireLogin, (req, res) => {
     return res.status(400).json({ error: "Données invalides." });
   }
 
+  if (!professorCanUseSubject(user, module, data.subject)) {
+    return res.status(403).json({
+      error: "Cette matière ne vous est pas attribuée."
+    });
+  }
+
   const result = db.prepare(`
     INSERT INTO school_records (module, owner_id, data)
     VALUES (?, ?, ?)
@@ -493,7 +473,7 @@ app.post("/api/records/:module", requireLogin, (req, res) => {
   });
 });
 
-// Modification d'une fiche
+// MODIFICATION D'UNE FICHE
 app.patch("/api/records/:module/:id", requireLogin, (req, res) => {
   const module = req.params.module;
   const id = Number(req.params.id);
@@ -513,20 +493,26 @@ app.patch("/api/records/:module/:id", requireLogin, (req, res) => {
     return res.status(400).json({ error: "Données invalides." });
   }
 
+  if (!professorCanUseSubject(user, module, data.subject)) {
+    return res.status(403).json({
+      error: "Cette matière ne vous est pas attribuée."
+    });
+  }
+
   const result = db.prepare(`
     UPDATE school_records
     SET data = ?, updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND module = ?
   `).run(JSON.stringify(data), id, module);
 
-  if (result.changes === 0) {
+  if (!result.changes) {
     return res.status(404).json({ error: "Fiche introuvable." });
   }
 
   res.json({ id, ...data });
 });
 
-// Suppression d'une fiche
+// SUPPRESSION
 app.delete("/api/records/:module/:id", requireLogin, (req, res) => {
   const module = req.params.module;
   const id = Number(req.params.id);
@@ -548,14 +534,14 @@ app.delete("/api/records/:module/:id", requireLogin, (req, res) => {
     DELETE FROM school_records WHERE id = ? AND module = ?
   `).run(id, module);
 
-  if (result.changes === 0) {
+  if (!result.changes) {
     return res.status(404).json({ error: "Fiche introuvable." });
   }
 
   res.json({ message: "Fiche supprimée." });
 });
 
-// Fichiers du site
+// SITE
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/dashboard", (req, res) => {
@@ -566,22 +552,18 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-// Erreurs générales
 app.use((err, req, res, next) => {
   console.error("Erreur serveur :", err);
-  res.status(500).json({
-    error: "Une erreur interne est survenue."
-  });
+  res.status(500).json({ error: "Une erreur interne est survenue." });
 });
 
-// Démarrage
 createPrincipal()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
       console.log(`ÉLYNDORIA démarré sur le port ${PORT}`);
     });
   })
-  .catch((error) => {
+  .catch(error => {
     console.error("Impossible de démarrer ÉLYNDORIA :", error);
     process.exit(1);
   });
