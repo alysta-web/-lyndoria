@@ -932,3 +932,154 @@ button {
     font-size: 25px;
   }
 }
+
+/* =========================================
+   DEVOIRS CLASSÉS PAR MATIÈRE
+   ========================================= */
+
+.homework-subject {
+  margin: 25px 0;
+  animation: appear .35s ease;
+}
+
+.homework-subject-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  margin: 0 0 15px;
+  color: #f3d982;
+  background: linear-gradient(110deg, #071426, #183858);
+  border-left: 4px solid #d7b653;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: .4px;
+  box-shadow: 0 7px 20px rgba(7, 20, 38, .12);
+}
+
+.homework-subject-title::before {
+  content: "◆";
+  color: #d7b653;
+  font-size: 12px;
+}
+
+.homework-subject .record-card {
+  position: relative;
+  padding: 23px 25px;
+  margin-bottom: 13px;
+  border: 1px solid #e8e2d1;
+  border-left: 3px solid #d7b653;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #ffffff, #fbfcfe);
+  box-shadow: 0 5px 18px rgba(16, 39, 70, .045);
+  transition: .25s ease;
+}
+
+.homework-subject .record-card:hover {
+  transform: translateY(-3px);
+  border-color: #d7b653;
+  box-shadow: 0 12px 25px rgba(16, 39, 70, .09);
+}
+
+.homework-subject .record-card p {
+  margin: 9px 0;
+  line-height: 1.7;
+  font-size: 13px;
+  color: #586b83;
+}
+
+.homework-subject .record-card strong {
+  color: #102746;
+}
+
+.homework-subject .record-card p:last-of-type {
+  margin-bottom: 0;
+}
+
+.homework-subject .record-actions {
+  padding-top: 13px;
+  border-top: 1px solid #edf0f4;
+}
+
+/* =========================================
+   FINITIONS DU TABLEAU DE BORD
+   ========================================= */
+
+.module-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.module-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  height: 100%;
+  background: #d7b653;
+  transform: scaleY(0);
+  transition: .25s ease;
+}
+
+.module-card:hover::before {
+  transform: scaleY(1);
+}
+
+.module-card-arrow {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #fbf5e5;
+  transition: .25s ease;
+}
+
+.module-card:hover .module-card-arrow {
+  background: #d7b653;
+  color: #071426;
+}
+
+/* Titres et séparation des rubriques */
+
+.records-section > h3 {
+  padding-bottom: 13px;
+  border-bottom: 1px solid #e8ebf0;
+}
+
+.module-heading .eyebrow {
+  color: #b28b2e;
+}
+
+/* Formulaires plus élégants */
+
+.module-form-panel {
+  border-top: 3px solid #d7b653;
+}
+
+.primary-button {
+  background: linear-gradient(115deg, #cba33e, #f3d982);
+}
+
+/* Barre de navigation */
+
+.nav-link {
+  transition: background .2s ease,
+              color .2s ease,
+              transform .2s ease;
+}
+
+/* Affichage sur téléphone */
+
+@media (max-width: 650px) {
+  .homework-subject-title {
+    font-size: 15px;
+    padding: 14px 16px;
+  }
+
+  .homework-subject .record-card {
+    padding: 18px;
+  }
+}
