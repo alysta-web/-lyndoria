@@ -578,4 +578,5 @@ async function renderSettings() {
 
         try {
           await api("/api/admin/users/" + id, {
+            document.addEventListener("DOMContentLoaded", initializeDashboard);
     
