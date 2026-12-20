@@ -694,3 +694,84 @@ async function renderSettings() {
 
     pageContent.querySelectorAll("[data-toggle-user]").forEach(button => {
       button.addEventListener("click", 
+      button.addEventListener("click", async () => {
+        const id = Number(button.dataset.toggleUser);
+        const user = users.find(item => item.id === id);
+
+        try {
+          await api(`/api/admin/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              role: user.role,
+              active: !user.active
+            })
+          });
+
+          showMessage("Statut du compte modifié.");
+          await renderSettings();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function renderPage() {
+  renderNavigation();
+
+  if (currentPage === "dashboard") {
+    renderDashboard();
+  } else if (currentPage === "requests") {
+    await renderRequests();
+  } else if (currentPage === "settings") {
+    await renderSettings();
+  } else if (moduleNames[currentPage]) {
+    await renderRecordModule(currentPage);
+  } else {
+    pageContent.innerHTML = "<p>Page introuvable.</p>";
+  }
+}
+
+async function initializeDashboard() {
+  try {
+    const result = await api("/api/me");
+    currentUser = result.user;
+
+    if (!currentUser) {
+      window.location.href = "/";
+      return;
+    }
+
+    await loadMySubjects();
+
+    document.getElementById("welcomeTitle").textContent =
+      `Bienvenue, ${currentUser.username}`;
+
+    document.getElementById("userRole").textContent =
+      roleNames[currentUser.role] || currentUser.role;
+
+    document.getElementById("logoutButton").addEventListener("click", async () => {
+      try {
+        await api("/api/logout", { method: "POST" });
+        window.location.href = "/";
+      } catch (error) {
+        alert(error.message);
+      }
+    });
+
+    dashboardElement.hidden = false;
+    loadingElement.hidden = true;
+
+    await renderPage();
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", initializeDashboard);
+
