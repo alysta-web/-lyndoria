@@ -631,3 +631,138 @@ app.use((error, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`ÉLYNDORIA démarré sur le port ${PORT}`);
 });
+
+                  <option value="${value}"
+                    ${user.role === value ? "selected" : ""}>
+                    ${escapeHTML(label)}
+                  </option>
+                `).join("")}
+                </select>
+              </label>
+            ` : ""}
+
+            <label class="form-field">
+              <span>Statut du compte</span>
+              <select id="active-${user.id}">
+                <option value="true" ${user.active ? "selected" : ""}>
+                  Actif
+                </option>
+                <option value="false" ${!user.active ? "selected" : ""}>
+                  Inactif
+                </option>
+              </select>
+            </label>
+
+            ${user.role !== "principal" ? `
+              <button type="button" data-save-user="${user.id}"
+                class="primary-button">
+                Enregistrer
+              </button>
+            ` : ""}
+          </article>
+        `).join("")}
+      </div>
+    `;
+
+    pageContent.querySelectorAll("[data-save-user]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const id = Number(button.dataset.saveUser);
+        const user = users.find(item => item.id === id);
+
+        const role = document.getElementById(`role-${id}`).value;
+        const active = document.getElementById(`active-${id}`).value === "true";
+
+        try {
+          await api(`/api/admin/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ role, active })
+          });
+
+          showMessage("Compte mis à jour.");
+          await renderSettings();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+async function renderPage() {
+  renderNavigation();
+
+  if (currentPage === "dashboard") {
+    renderDashboard();
+    return;
+  }
+
+  if (currentPage === "requests") {
+    await renderRequests();
+    return;
+  }
+
+  if (currentPage === "settings") {
+    await renderSettings();
+    return;
+  }
+
+  if (moduleNames[currentPage]) {
+    await renderRecordModule(currentPage);
+    return;
+  }
+
+  currentPage = "dashboard";
+  renderDashboard();
+}
+
+async function initializeDashboard() {
+  try {
+    if (
+      !pageContent ||
+      !navigationElement ||
+      !dashboardElement ||
+      !loadingElement
+    ) {
+      throw new Error("Un élément du tableau de bord est introuvable.");
+    }
+
+    const result = await api("/api/me");
+
+    if (!result.user) {
+      throw new Error("Impossible de récupérer votre compte.");
+    }
+
+    currentUser = result.user;
+
+    document.getElementById("welcomeTitle").textContent =
+      `Bienvenue, ${currentUser.username}`;
+
+    document.getElementById("userRole").textContent =
+      roleNames[currentUser.role] || currentUser.role;
+
+    await loadMySubjects();
+
+    loadingElement.hidden = true;
+    dashboardElement.hidden = false;
+
+    document.getElementById("logoutButton")
+      ?.addEventListener("click", async () => {
+        try {
+          await api("/api/logout", { method: "POST" });
+          window.location.replace("/");
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+
+    await renderPage();
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", initializeDashboard);
