@@ -213,7 +213,9 @@ async function api(url, options = {}) {
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(result.error || `Erreur serveur (${response.status}).`);
+    throw new Error(
+      result.error || `Erreur serveur (${response.status}).`
+    );
   }
 
   return result;
@@ -413,7 +415,10 @@ function renderRecordCard(record, module, hideSubject = false) {
       `;
     }
 
-    return `<p><strong>${escapeHTML(label)} :</strong> ${escapeHTML(value)}</p>`;
+    return `
+      <p><strong>${escapeHTML(label)} :</strong>
+      ${escapeHTML(value)}</p>
+    `;
   }).join("");
 
   const edit = canEdit(module) &&
@@ -434,6 +439,7 @@ function renderRecordCard(record, module, hideSubject = false) {
   `;
 }
 
+// DEVOIRS CLASSÉS PAR MATIÈRE
 function renderHomeworkBySubject(records) {
   const grouped = {};
 
@@ -458,12 +464,19 @@ function renderHomeworkBySubject(records) {
   ];
 
   if (!orderedSubjects.length) {
-    return `<p class="empty-state">Aucun devoir enregistré pour le moment.</p>`;
+    return `
+      <p class="empty-state">
+        Aucun devoir enregistré pour le moment.
+      </p>
+    `;
   }
 
   return orderedSubjects.map(subject => `
     <section class="homework-subject">
-      <h3 class="homework-subject-title">${escapeHTML(subject)}</h3>
+      <h3 class="homework-subject-title">
+        ${escapeHTML(subject)}
+      </h3>
+
       <div class="records-list">
         ${grouped[subject].map(record =>
           renderRecordCard(record, "homework", true)
@@ -476,7 +489,10 @@ function renderHomeworkBySubject(records) {
 async function renderRecordModule(module) {
   const title = moduleNames[module];
 
-  pageContent.innerHTML = `<h2>${escapeHTML(title)}</h2><p>Chargement...</p>`;
+  pageContent.innerHTML = `
+    <h2>${escapeHTML(title)}</h2>
+    <p>Chargement...</p>
+  `;
 
   try {
     if (currentUser.role === "professeur") {
@@ -499,14 +515,16 @@ async function renderRecordModule(module) {
 
     const availableSubjects = mySubjects.includes("Toutes les matières")
       ? subjects.filter(subject => subject !== "Toutes les matières")
-      : mySubjects;
+      : mySubjects.filter(subject => subjects.includes(subject));
 
     const canUseSubjectModule =
       !professorSubjectModule || availableSubjects.length > 0;
 
     const formHTML = editable ? `
       <section class="module-form-panel">
-        <h3>${editingId ? "Modifier une information" : "Ajouter une information"}</h3>
+        <h3>
+          ${editingId ? "Modifier une information" : "Ajouter une information"}
+        </h3>
 
         ${professorSubjectModule && !canUseSubjectModule
           ? `<p>Aucune matière ne vous a été attribuée. Contactez le principal.</p>`
@@ -527,7 +545,10 @@ async function renderRecordModule(module) {
                 <button type="submit" class="primary-button">
                   ${editingId ? "Enregistrer" : "Ajouter"}
                 </button>
-                ${editingId ? `<button type="button" id="cancelEdit">Annuler</button>` : ""}
+
+                ${editingId
+                  ? `<button type="button" id="cancelEdit">Annuler</button>`
+                  : ""}
               </div>
             </form>
           `
@@ -538,7 +559,9 @@ async function renderRecordModule(module) {
     const recordsHTML = module === "homework"
       ? renderHomeworkBySubject(currentRecords)
       : currentRecords.length
-        ? currentRecords.map(item => renderRecordCard(item, module)).join("")
+        ? currentRecords.map(item =>
+            renderRecordCard(item, module)
+          ).join("")
         : `<p class="empty-state">Aucune information enregistrée pour le moment.</p>`;
 
     pageContent.innerHTML = `
@@ -549,9 +572,11 @@ async function renderRecordModule(module) {
           <p>${currentRecords.length} élément(s) enregistré(s)</p>
         </div>
       </div>
+
       ${formHTML}
+
       <section class="records-section">
-        <h3>Informations enregistrées</h3>
+        <h3>${module === "homework" ? "Devoirs par matière" : "Informations enregistrées"}</h3>
         <div class="records-list">${recordsHTML}</div>
       </section>
     `;
@@ -585,6 +610,14 @@ async function renderRecordModule(module) {
           return;
         }
 
+        if (
+          module === "homework" &&
+          (!data.subject || !data.title || !data.description)
+        ) {
+          alert("Choisis une matière et complète le titre et la consigne.");
+          return;
+        }
+
         try {
           if (editingId) {
             await api(`/api/records/${module}/${editingId}`, {
@@ -600,20 +633,26 @@ async function renderRecordModule(module) {
               body: JSON.stringify(data)
             });
 
-            showMessage("Information ajoutée.");
+            showMessage(
+              module === "homework"
+                ? "Devoir ajouté dans la bonne matière."
+                : "Information ajoutée."
+            );
           }
 
           await renderRecordModule(module);
+
         } catch (error) {
           alert(error.message);
         }
       });
     }
 
-    document.getElementById("cancelEdit")?.addEventListener("click", () => {
-      editingId = null;
-      renderRecordModule(module);
-    });
+    document.getElementById("cancelEdit")
+      ?.addEventListener("click", () => {
+        editingId = null;
+        renderRecordModule(module);
+      });
 
     pageContent.querySelectorAll("[data-edit]").forEach(button => {
       button.addEventListener("click", () => {
@@ -629,13 +668,15 @@ async function renderRecordModule(module) {
         }
 
         try {
-          await api(`/api/records/${module}/${button.dataset.delete}`, {
-            method: "DELETE"
-          });
+          await api(
+            `/api/records/${module}/${button.dataset.delete}`,
+            { method: "DELETE" }
+          );
 
           editingId = null;
           showMessage("Information supprimée.");
           await renderRecordModule(module);
+
         } catch (error) {
           alert(error.message);
         }
@@ -648,7 +689,10 @@ async function renderRecordModule(module) {
 }
 
 async function renderRequests() {
-  pageContent.innerHTML = `<h2>Demandes de comptes</h2><p>Chargement...</p>`;
+  pageContent.innerHTML = `
+    <h2>Demandes de comptes</h2>
+    <p>Chargement...</p>
+  `;
 
   try {
     const users = await api("/api/admin/users");
@@ -657,22 +701,31 @@ async function renderRequests() {
     pageContent.innerHTML = `
       <h2>Demandes de comptes</h2>
       <p>${requests.length} demande(s) en attente</p>
+
       <div class="records-list">
         ${requests.length ? requests.map(user => `
           <article class="record-card">
             <h3>${escapeHTML(user.username)}</h3>
             <p>Compte en attente de validation</p>
+
             <label class="form-field">
               <span>Attribuer un rôle</span>
               <select id="role-${user.id}">
                 ${roleOptions.map(([value, label]) => `
-                  <option value="${value}">${escapeHTML(label)}</option>
+                  <option value="${value}">
+                    ${escapeHTML(label)}
+                  </option>
                 `).join("")}
               </select>
             </label>
-            <button type="button" data-approve="${user.id}">Valider</button>
+
+            <button type="button" data-approve="${user.id}">
+              Valider
+            </button>
           </article>
-        `).join("") : `<p class="empty-state">Aucune demande en attente.</p>`}
+        `).join("") : `
+          <p class="empty-state">Aucune demande en attente.</p>
+        `}
       </div>
     `;
 
@@ -689,6 +742,7 @@ async function renderRequests() {
 
           await renderRequests();
           showMessage("Compte validé avec succès.");
+
         } catch (error) {
           alert(error.message);
         }
@@ -700,24 +754,7 @@ async function renderRequests() {
   }
 }
 
-async function renderSettings() {
-  pageContent.innerHTML = `<h2>Administration des comptes</h2><p>Chargement...</p>`;
-
-  try {
-    const users = await api("/api/admin/users");
-
-    pageContent.innerHTML = `
-      <h2>Administration des comptes</h2>
-      <div class="records-list">
-        ${users.map(user => `
-          <article class="record-card">
-            <h3>${escapeHTML(user.username)}</h3>
-            <p>Rôle : ${escapeHTML(roleNames[user.role] || user.role)}</p>
-            <p>Statut : ${user.active ? "Actif" : "Inactif"}</p>
-
-            ${user.role !== "principal" ? `
-              <label class="form-field">
-                <span>Modifier le rôle</span>
-                <select id="role-${user.id}">
-                  ${roleOptions.map(([value, label]) => `
-        
+document.addEventListener(
+  "DOMContentLoaded",
+  initializeDashboard
+);
