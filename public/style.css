@@ -1083,3 +1083,82 @@ button {
     padding: 18px;
   }
 }
+/* CORRECTION DES CLASSES DU NOUVEAU DASHBOARD */
+
+.nav-item {
+  border: 1px solid transparent;
+  width: 100%;
+  padding: 13px 15px;
+  border-radius: 11px;
+  background: transparent;
+  color: #b7c5d8;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nav-item:hover {
+  background: rgba(255,255,255,.07);
+  color: white;
+}
+
+.nav-item.active {
+  background: linear-gradient(110deg, #d7b653, #f3d982);
+  color: #071426;
+  font-weight: 800;
+}
+
+.dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.dashboard-intro {
+  background: linear-gradient(115deg, #102746, #1d4167);
+  border-radius: 19px;
+  padding: 30px;
+  color: white;
+  margin-bottom: 25px;
+}
+
+.record-form {
+  background: white;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--gold);
+  border-radius: 16px;
+  padding: 23px;
+  margin-bottom: 25px;
+  box-shadow: var(--shadow);
+}
+
+.record-form h3 {
+  color: var(--navy);
+}
+
+.record-form button,
+.record-card button {
+  background: linear-gradient(110deg, #d7b653, #f3d982);
+  color: #071426;
+  border: none;
+  border-radius: 9px;
+  padding: 11px 16px;
+  font-weight: 800;
+  margin: 5px;
+}
+
+.success-message {
+  color: #16845d;
+  font-weight: 700;
+}
+
+.error-message {
+  color: #c44747;
+  font-weight: 700;
+}
+
+@media (max-width: 650px) {
+  .dashboard-cards {
+    grid-template-columns: 1fr;
+  }
+}
