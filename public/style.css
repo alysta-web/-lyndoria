@@ -707,3 +707,228 @@ button {
     flex-direction: column;
   }
 }
+
+/* =================================
+   CONNEXION ET INSCRIPTION
+   ================================= */
+
+.login-page {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px 16px;
+  background:
+    radial-gradient(circle at 50% 0%, #1d3d63 0%, transparent 45%),
+    linear-gradient(135deg, #061326, #0b1f3a 55%, #102b49);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 42px 38px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 22px;
+  background: linear-gradient(145deg, #142d4b, #0c2039);
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.4);
+  text-align: center;
+  color: #f5f2e9;
+}
+
+.brand-mark {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f0d477, #b88d24);
+  color: #071a33;
+  font-size: 38px;
+  font-weight: 900;
+  box-shadow: 0 8px 25px rgba(212, 175, 55, 0.2);
+}
+
+.login-card .eyebrow {
+  color: #d4af37;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin-bottom: 10px;
+}
+
+.login-card h1 {
+  color: #fff;
+  font-size: 30px;
+  letter-spacing: 2px;
+  margin: 8px 0;
+}
+
+.login-subtitle {
+  color: #aebed0;
+  font-size: 14px;
+  margin-bottom: 30px;
+  line-height: 1.6;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 10px;
+}
+
+.login-card label {
+  color: #e4d7ae;
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.login-card input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 15px;
+  border: 1px solid #34516e;
+  border-radius: 11px;
+  outline: none;
+  background: #091a30;
+  color: #fff;
+  font-size: 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.login-card input:focus {
+  border-color: #d4af37;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.12);
+}
+
+.login-card input::placeholder {
+  color: #71859c;
+}
+
+.login-card form button {
+  width: 100%;
+  margin-top: 18px;
+  padding: 15px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #f0d477, #c49a32);
+  color: #071a33;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.2s, filter 0.2s;
+}
+
+.login-card form button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.form-message {
+  min-height: 18px;
+  color: #f0d477;
+  font-size: 13px;
+  margin-top: 14px;
+}
+
+.register-link {
+  color: #aebed0;
+  font-size: 13px;
+  margin-top: 22px;
+}
+
+.text-button {
+  border: none;
+  background: none;
+  color: #f0d477;
+  font-weight: 800;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.text-button:hover {
+  text-decoration: underline;
+}
+
+.login-footer {
+  color: #71859c;
+  font-size: 11px;
+  margin-top: 28px;
+  letter-spacing: 1px;
+}
+
+.transition-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #061326, #102b49);
+  color: white;
+  text-align: center;
+}
+
+.transition-screen[hidden],
+.login-page[hidden] {
+  display: none !important;
+}
+
+.transition-screen .transition-logo {
+  width: 75px;
+  height: 75px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f0d477, #b88d24);
+  color: #071a33;
+  font-size: 40px;
+  font-weight: 900;
+  margin-bottom: 20px;
+}
+
+.transition-screen h1 {
+  letter-spacing: 3px;
+}
+
+.transition-screen p {
+  color: #aebed0;
+}
+
+.loading-line {
+  width: 180px;
+  height: 4px;
+  margin-top: 20px;
+  border-radius: 10px;
+  background: #29415e;
+  overflow: hidden;
+}
+
+.loading-line span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: #d4af37;
+  animation: loadingMove 1.2s infinite ease-in-out;
+}
+
+@keyframes loadingMove {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    padding: 32px 23px;
+  }
+
+  .login-card h1 {
+    font-size: 25px;
+  }
+}
