@@ -1,569 +1,817 @@
 
-const express = require("express");
-const session = require("express-session");
-const bcrypt = require("bcryptjs");
-const Database = require("better-sqlite3");
-const path = require("path");
+const API = "";
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+let currentUser = null;
+let currentPage = "dashboard";
+let editingId = null;
+let currentRecords = [];
+let mySubjects = [];
 
-app.set("trust proxy", 1);
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+const moduleNames = {
+  students: "Élèves",
+  teachers: "Professeurs",
+  classes: "Classes",
+  timetable: "Emploi du temps",
+  grades: "Notes",
+  homework: "Devoirs",
+  attendance: "Absences et retards",
+  detention: "Heures de colle",
+  observations: "Observations",
+  messages: "Messagerie",
+  agenda: "Agenda",
+  documents: "Documents"
+};
 
-const SESSION_SECRET = process.env.SESSION_SECRET;
-const PRINCIPAL1_PASSWORD = process.env.PRINCIPAL1_PASSWORD;
-
-if (!SESSION_SECRET || !PRINCIPAL1_PASSWORD) {
-  console.error("Configure SESSION_SECRET et PRINCIPAL1_PASSWORD dans Render.");
-  process.exit(1);
-}
-
-app.use(session({
-  name: "elyndoria.sid",
-  secret: SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 1000 * 60 * 60 * 8
-  }
-}));
-
-const db = new Database(
-  process.env.DB_FILE || path.join(__dirname, "elyndoria-v3.db")
-);
-
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'pending',
-    active INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-
-  CREATE TABLE IF NOT EXISTS school_records (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    module TEXT NOT NULL,
-    owner_id INTEGER,
-    data TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(owner_id) REFERENCES users(id)
-  );
-`);
-
-const modules = [
-  "students", "teachers", "classes", "timetable",
-  "grades", "homework", "attendance", "detention",
-  "observations", "messages", "agenda", "documents"
-];
-
-const subjects = [
-  "Français", "Mathématiques", "Histoire-Géographie",
-  "SVT", "Physique-Chimie", "Technologie", "Anglais",
-  "Espagnol", "Allemand", "EPS", "Arts plastiques",
-  "Éducation musicale", "Toutes les matières"
-];
-
-const readPermissions = {
-  principal: modules,
-  principal_adjoint: modules,
+const navigation = {
+  principal: [
+    ["dashboard", "Tableau de bord"],
+    ["requests", "Demandes de comptes"],
+    ...Object.entries(moduleNames),
+    ["settings", "Administration"]
+  ],
+  principal_adjoint: [
+    ["dashboard", "Tableau de bord"],
+    ...Object.entries(moduleNames)
+  ],
   cpe: [
-    "students", "classes", "attendance", "detention",
-    "observations", "messages", "agenda", "documents", "timetable"
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["classes", "Classes"],
+    ["attendance", "Absences et retards"],
+    ["detention", "Heures de colle"],
+    ["observations", "Observations"],
+    ["messages", "Messagerie"],
+    ["agenda", "Agenda"],
+    ["documents", "Documents"]
   ],
   professeur: [
-    "students", "classes", "timetable", "grades", "homework",
-    "attendance", "detention", "observations", "messages",
-    "agenda", "documents"
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["classes", "Classes"],
+    ["timetable", "Emploi du temps"],
+    ["grades", "Notes"],
+    ["homework", "Devoirs"],
+    ["attendance", "Absences et retards"],
+    ["detention", "Heures de colle"],
+    ["observations", "Observations"],
+    ["messages", "Messagerie"],
+    ["agenda", "Agenda"],
+    ["documents", "Documents"]
   ],
   eleve: [
-    "timetable", "grades", "homework", "attendance",
-    "detention", "observations", "messages", "agenda", "documents"
+    ["dashboard", "Tableau de bord"],
+    ["timetable", "Emploi du temps"],
+    ["grades", "Notes"],
+    ["homework", "Devoirs"],
+    ["attendance", "Absences"],
+    ["detention", "Heures de colle"],
+    ["agenda", "Agenda"],
+    ["documents", "Documents"]
   ],
   parent: [
-    "timetable", "grades", "homework", "attendance",
-    "detention", "observations", "messages", "agenda", "documents"
+    ["dashboard", "Tableau de bord"],
+    ["timetable", "Emploi du temps"],
+    ["grades", "Notes"],
+    ["homework", "Devoirs"],
+    ["attendance", "Absences"],
+    ["detention", "Heures de colle"],
+    ["agenda", "Agenda"],
+    ["documents", "Documents"]
   ],
   secretariat: [
-    "students", "teachers", "classes", "attendance",
-    "messages", "agenda", "documents"
+    ["dashboard", "Tableau de bord"],
+    ["students", "Élèves"],
+    ["teachers", "Professeurs"],
+    ["classes", "Classes"],
+    ["attendance", "Absences et retards"],
+    ["messages", "Messagerie"],
+    ["agenda", "Agenda"],
+    ["documents", "Documents"]
   ]
 };
 
-const createPermissions = {
-  principal: modules,
-  principal_adjoint: modules,
-  cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
-  professeur: ["grades", "homework", "detention", "observations", "messages", "documents"],
-  eleve: [],
-  parent: [],
-  secretariat: ["students", "teachers", "classes", "attendance", "messages", "agenda", "documents"]
+const roleNames = {
+  principal: "Principal",
+  principal_adjoint: "Principal adjoint",
+  cpe: "CPE",
+  professeur: "Professeur",
+  eleve: "Élève",
+  parent: "Parent",
+  secretariat: "Secrétariat",
+  pending: "En attente"
 };
 
-const updatePermissions = {
-  principal: modules,
-  principal_adjoint: modules,
-  cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
-  professeur: ["grades", "homework", "observations", "messages", "documents"],
-  eleve: [],
-  parent: [],
-  secretariat: ["students", "teachers", "classes", "attendance", "messages", "agenda", "documents"]
+const roleOptions = [
+  ["eleve", "Élève"],
+  ["parent", "Parent"],
+  ["professeur", "Professeur"],
+  ["cpe", "CPE"],
+  ["principal_adjoint", "Principal adjoint"],
+  ["secretariat", "Secrétariat"]
+];
+
+const subjects = [
+  "Français",
+  "Mathématiques",
+  "Histoire-Géographie",
+  "SVT",
+  "Physique-Chimie",
+  "Technologie",
+  "Anglais",
+  "Espagnol",
+  "Allemand",
+  "EPS",
+  "Arts plastiques",
+  "Éducation musicale",
+  "Toutes les matières"
+];
+
+const fields = {
+  students: [
+    ["firstName", "Prénom"],
+    ["lastName", "Nom"],
+    ["className", "Classe"],
+    ["username", "Identifiant du compte"]
+  ],
+
+  teachers: [
+    ["firstName", "Prénom"],
+    ["lastName", "Nom"],
+    ["subject", "Matière attribuée", "select", subjects],
+    ["username", "Identifiant du compte"]
+  ],
+
+  classes: [
+    ["name", "Nom de la classe"],
+    ["level", "Niveau"],
+    ["schoolYear", "Année scolaire"]
+  ],
+
+  timetable: [
+    ["className", "Classe"],
+    ["day", "Jour", "select", [
+      "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"
+    ]],
+    ["startTime", "Heure de début", "time"],
+    ["endTime", "Heure de fin", "time"],
+    ["subject", "Matière", "select", subjects],
+    ["teacherName", "Professeur"],
+    ["room", "Salle"]
+  ],
+
+  grades: [
+    ["studentName", "Nom de l'élève"],
+    ["className", "Classe"],
+    ["subject", "Matière", "select", subjects],
+    ["value", "Note sur 20", "number"],
+    ["coefficient", "Coefficient", "number"],
+    ["date", "Date", "date"],
+    ["comment", "Commentaire", "textarea"]
+  ],
+
+  homework: [
+    ["className", "Classe"],
+    ["subject", "Matière", "select", subjects],
+    ["title", "Titre"],
+    ["description", "Consigne", "textarea"],
+    ["dueDate", "Date de rendu", "date"]
+  ],
+
+  attendance: [
+    ["studentName", "Nom de l'élève"],
+    ["className", "Classe"],
+    ["date", "Date", "date"],
+    ["type", "Type", "select", ["Absence", "Retard"]],
+    ["reason", "Motif", "textarea"]
+  ],
+
+  detention: [
+    ["studentName", "Nom de l'élève"],
+    ["className", "Classe"],
+    ["date", "Date", "date"],
+    ["time", "Heure", "time"],
+    ["duration", "Durée en minutes", "number"],
+    ["reason", "Motif", "textarea"]
+  ],
+
+  observations: [
+    ["studentName", "Nom de l'élève"],
+    ["className", "Classe"],
+    ["date", "Date", "date"],
+    ["category", "Catégorie", "select", [
+      "Encouragement", "Remarque", "Comportement", "Travail", "Autre"
+    ]],
+    ["content", "Observation", "textarea"]
+  ],
+
+  messages: [
+    ["recipient", "Destinataire"],
+    ["subject", "Objet"],
+    ["content", "Message", "textarea"]
+  ],
+
+  agenda: [
+    ["title", "Titre"],
+    ["date", "Date", "date"],
+    ["time", "Heure", "time"],
+    ["description", "Description", "textarea"]
+  ],
+
+  documents: [
+    ["title", "Nom du document"],
+    ["category", "Catégorie"],
+    ["link", "Lien du document"],
+    ["description", "Description", "textarea"]
+  ]
 };
 
-const deletePermissions = {
-  principal: modules,
-  principal_adjoint: modules,
-  cpe: ["attendance", "detention", "observations", "messages", "agenda", "documents"],
-  professeur: ["grades", "homework", "observations"],
-  eleve: [],
-  parent: [],
-  secretariat: ["students", "teachers", "classes", "attendance"]
-};
+const pageContent = document.getElementById("pageContent");
+const navigationElement = document.getElementById("navigation");
+const dashboardElement = document.getElementById("dashboard");
+const loadingElement = document.getElementById("dashboardLoading");
 
-function getUser(req) {
-  return req.session.user || null;
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
 }
 
-function requireLogin(req, res, next) {
-  if (!getUser(req)) {
-    return res.status(401).json({ error: "Vous devez vous connecter." });
+async function api(url, options = {}) {
+  const response = await fetch(API + url, {
+    credentials: "same-origin",
+    ...options,
+    headers: {
+      ...(options.body ? {
+        "Content-Type": "application/json"
+      } : {}),
+      ...(options.headers || {})
+    }
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result.error || `Erreur serveur (${response.status}).`
+    );
   }
-  next();
+
+  return result;
 }
 
-function requirePrincipal(req, res, next) {
-  if (!getUser(req) || getUser(req).role !== "principal") {
-    return res.status(403).json({ error: "Accès réservé au principal." });
-  }
-  next();
+function showError(message) {
+  loadingElement.hidden = false;
+
+  loadingElement.innerHTML = `
+    <div class="transition-logo">É</div>
+    <h2>ÉLYNDORIA</h2>
+    <p>${escapeHTML(message)}</p>
+    <a href="/">Retour à la connexion</a>
+  `;
 }
 
-function validModule(module) {
-  return modules.includes(module);
+function showMessage(message) {
+  const old = document.getElementById("appMessage");
+
+  if (old) old.remove();
+
+  const notice = document.createElement("div");
+  notice.id = "appMessage";
+  notice.className = "app-notice";
+  notice.textContent = message;
+
+  pageContent.prepend(notice);
 }
 
-function canAccess(role, permissions, module) {
-  return Array.isArray(permissions[role]) &&
-    permissions[role].includes(module);
-}
+function canWrite(module) {
+  const permissions = {
+    principal: Object.keys(moduleNames),
+    principal_adjoint: Object.keys(moduleNames),
 
-function parseRecord(row) {
-  return {
-    id: row.id,
-    ...JSON.parse(row.data),
-    created_at: row.created_at,
-    updated_at: row.updated_at
+    cpe: [
+      "attendance", "detention", "observations",
+      "messages", "agenda", "documents"
+    ],
+
+    professeur: [
+      "grades", "homework", "detention",
+      "observations", "messages", "documents"
+    ],
+
+    secretariat: [
+      "students", "teachers", "classes",
+      "attendance", "documents", "messages", "agenda"
+    ],
+
+    eleve: [],
+    parent: []
   };
+
+  return (permissions[currentUser.role] || []).includes(module);
 }
 
-function getTeacherSubjects(username) {
-  const rows = db.prepare(`
-    SELECT data FROM school_records WHERE module = 'teachers'
-  `).all();
+function canEdit(module) {
+  const permissions = {
+    principal: Object.keys(moduleNames),
+    principal_adjoint: Object.keys(moduleNames),
 
-  return [...new Set(
-    rows
-      .map(row => JSON.parse(row.data))
-      .filter(teacher =>
-        String(teacher.username || "").trim().toLowerCase() ===
-        String(username).trim().toLowerCase()
-      )
-      .map(teacher => teacher.subject)
-      .filter(subject => subjects.includes(subject))
-  )];
+    cpe: [
+      "attendance", "detention", "observations",
+      "messages", "agenda", "documents"
+    ],
+
+    professeur: [
+      "grades", "homework", "observations",
+      "messages", "documents"
+    ],
+
+    secretariat: [
+      "students", "teachers", "classes",
+      "attendance", "documents", "messages", "agenda"
+    ]
+  };
+
+  return (permissions[currentUser.role] || []).includes(module);
 }
 
-function professorCanUseSubject(user, module, subject) {
-  if (user.role !== "professeur") return true;
-  if (!["homework", "grades"].includes(module)) return true;
+function canDelete(module) {
+  const permissions = {
+    principal: Object.keys(moduleNames),
+    principal_adjoint: Object.keys(moduleNames),
 
-  const assigned = getTeacherSubjects(user.username);
+    cpe: [
+      "attendance", "detention", "observations"
+    ],
 
-  return assigned.includes("Toutes les matières") ||
-    assigned.includes(subject);
+    secretariat: [
+      "students", "teachers", "classes", "attendance"
+    ]
+  };
+
+  return (permissions[currentUser.role] || []).includes(module);
 }
 
-function studentOrParentCanSee(user, data) {
-  const username = String(user.username).toLowerCase();
-
-  const studentIds = [
-    data.identifiant,
-    data.identifiant_eleve,
-    data.identifiantEleve,
-    data.eleve,
-    data.élève
-  ].filter(Boolean).map(value => String(value).toLowerCase());
-
-  const parentIds = [
-    data.identifiant_parent,
-    data.identifiantParent,
-    data.parent
-  ].filter(Boolean).map(value => String(value).toLowerCase());
-
-  if (user.role === "eleve") return studentIds.includes(username);
-  if (user.role === "parent") return parentIds.includes(username);
-
-  return true;
+function getRecordData(record) {
+  return record.data || record;
 }
 
-async function createPrincipal() {
-  const existing = db.prepare(
-    "SELECT id FROM users WHERE username = ?"
-  ).get("l.sanchez");
-
-  if (!existing) {
-    const hash = await bcrypt.hash(PRINCIPAL1_PASSWORD, 12);
-
-    db.prepare(`
-      INSERT INTO users (username, password_hash, role, active)
-      VALUES (?, ?, 'principal', 1)
-    `).run("l.sanchez", hash);
-
-    console.log("Compte principal créé.");
+async function loadMySubjects() {
+  if (currentUser.role !== "professeur") {
+    mySubjects = [];
+    return;
   }
+
+  const result = await api("/api/my-subjects");
+  mySubjects = result.subjects || [];
 }
 
-// INSCRIPTION
-app.post("/api/register", async (req, res) => {
-  try {
-    const username = String(req.body.username || "").trim();
-    const password = String(req.body.password || "");
+function renderNavigation() {
+  const items = navigation[currentUser.role] || [];
 
-    if (username.length < 3 || username.length > 40) {
-      return res.status(400).json({
-        error: "Identifiant : entre 3 et 40 caractères."
-      });
-    }
+  navigationElement.innerHTML = items.map(([id, label]) => `
+    <button
+      type="button"
+      class="nav-link ${currentPage === id ? "active" : ""}"
+      data-page="${id}">
+      <span>${escapeHTML(label)}</span>
+    </button>
+  `).join("");
 
-    if (password.length < 10 || password.length > 200) {
-      return res.status(400).json({
-        error: "Le mot de passe doit contenir au moins 10 caractères."
-      });
-    }
-
-    const existing = db.prepare(
-      "SELECT id FROM users WHERE username = ?"
-    ).get(username);
-
-    if (existing) {
-      return res.status(409).json({ error: "Cet identifiant existe déjà." });
-    }
-
-    const hash = await bcrypt.hash(password, 12);
-
-    db.prepare(`
-      INSERT INTO users (username, password_hash, role, active)
-      VALUES (?, ?, 'pending', 0)
-    `).run(username, hash);
-
-    res.status(201).json({
-      message: "Demande envoyée au principal."
+  navigationElement.querySelectorAll("[data-page]").forEach(button => {
+    button.addEventListener("click", () => {
+      currentPage = button.dataset.page;
+      editingId = null;
+      renderPage();
     });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Impossible de créer le compte." });
-  }
-});
+  });
+}
 
-// CONNEXION
-app.post("/api/login", async (req, res) => {
-  try {
-    const username = String(req.body.username || "").trim();
-    const password = String(req.body.password || "");
+function renderDashboard() {
+  const items = navigation[currentUser.role] || [];
 
-    const user = db.prepare(
-      "SELECT * FROM users WHERE username = ?"
-    ).get(username);
+  pageContent.innerHTML = `
+    <div class="dashboard-intro">
+      <p class="eyebrow">VOTRE ESPACE</p>
+      <h2>Bienvenue sur ÉLYNDORIA</h2>
+      <p>Retrouvez les fonctionnalités de votre espace scolaire.</p>
 
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      return res.status(401).json({
-        error: "Identifiant ou mot de passe incorrect."
-      });
-    }
+      ${currentUser.role === "professeur" ? `
+        <div class="record-card">
+          <h3>Mes matières</h3>
 
-    if (!user.active || user.role === "pending") {
-      return res.status(403).json({
-        error: "Votre compte attend la validation du principal."
-      });
-    }
+          ${mySubjects.length
+            ? mySubjects.map(subject =>
+                `<p>• ${escapeHTML(subject)}</p>`
+              ).join("")
+            : `<p>Aucune matière ne vous a encore été attribuée.
+               Contactez le principal.</p>`
+          }
+        </div>
+      ` : ""}
+    </div>
 
-    req.session.regenerate(error => {
-      if (error) {
-        return res.status(500).json({
-          error: "Impossible d'ouvrir la session."
-        });
+    <div class="dashboard-grid">
+      ${items
+        .filter(item => item[0] !== "dashboard")
+        .map(([id, label]) => `
+          <button
+            class="module-card"
+            data-open="${id}"
+            type="button">
+            <span class="module-card-title">
+              ${escapeHTML(label)}
+            </span>
+            <span class="module-card-arrow">→</span>
+          </button>
+        `).join("")
       }
+    </div>
+  `;
 
-      req.session.user = {
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        active: true
-      };
-
-      res.json({
-        message: "Connexion réussie.",
-        user: req.session.user
-      });
+  pageContent.querySelectorAll("[data-open]").forEach(button => {
+    button.addEventListener("click", () => {
+      currentPage = button.dataset.open;
+      editingId = null;
+      renderPage();
     });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Erreur pendant la connexion." });
+  });
+}
+
+function renderField(field, value = "") {
+  const [name, label, type = "text", options = []] = field;
+
+  if (type === "textarea") {
+    return `
+      <label class="form-field">
+        <span>${escapeHTML(label)}</span>
+        <textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>
+      </label>
+    `;
   }
-});
 
-// UTILISATEUR CONNECTÉ
-app.get("/api/me", requireLogin, (req, res) => {
-  res.json({ user: getUser(req) });
-});
+  if (type === "select") {
+    return `
+      <label class="form-field">
+        <span>${escapeHTML(label)}</span>
 
-// DÉCONNEXION
-app.post("/api/logout", requireLogin, (req, res) => {
-  req.session.destroy(error => {
-    if (error) {
-      return res.status(500).json({
-        error: "Impossible de fermer la session."
+        <select name="${name}" required>
+          <option value="">Choisir...</option>
+
+          ${options.map(option => `
+            <option
+              value="${escapeHTML(option)}"
+              ${value === option ? "selected" : ""}>
+              ${escapeHTML(option)}
+            </option>
+          `).join("")}
+        </select>
+      </label>
+    `;
+  }
+
+  return `
+    <label class="form-field">
+      <span>${escapeHTML(label)}</span>
+
+      <input
+        type="${type}"
+        name="${name}"
+        value="${escapeHTML(value)}"
+        ${type === "number" ? 'min="0" step="any"' : ""}
+        required>
+    </label>
+  `;
+}
+
+function renderRecordCard(record, module) {
+  const data = getRecordData(record);
+
+  const details = (fields[module] || []).map(([key, label]) => {
+    const value = data[key];
+
+    if (value === undefined || value === null || value === "") {
+      return "";
+    }
+
+    if (key === "link" && /^https?:\/\//i.test(String(value))) {
+      return `
+        <p>
+          <strong>${escapeHTML(label)} :</strong>
+          <a
+            href="${escapeHTML(value)}"
+            target="_blank"
+            rel="noopener noreferrer">
+            Ouvrir le document
+          </a>
+        </p>
+      `;
+    }
+
+    return `
+      <p>
+        <strong>${escapeHTML(label)} :</strong>
+        ${escapeHTML(value)}
+      </p>
+    `;
+  }).join("");
+
+  const edit = canEdit(module) &&
+    !(currentUser.role === "professeur" && module === "detention");
+
+  const remove = canDelete(module);
+
+  return `
+    <article class="record-card">
+      ${details || "<p>Aucune information.</p>"}
+
+      ${(edit || remove) ? `
+        <div class="record-actions">
+          ${edit ? `
+            <button type="button" data-edit="${record.id}">
+              Modifier
+            </button>
+          ` : ""}
+
+          ${remove ? `
+            <button type="button" data-delete="${record.id}">
+              Supprimer
+            </button>
+          ` : ""}
+        </div>
+      ` : ""}
+    </article>
+  `;
+}
+
+async function renderRecordModule(module) {
+  const title = moduleNames[module];
+
+  pageContent.innerHTML = `
+    <h2>${escapeHTML(title)}</h2>
+    <p>Chargement...</p>
+  `;
+
+  try {
+    if (currentUser.role === "professeur") {
+      await loadMySubjects();
+    }
+
+    currentRecords = await api("/api/records/" + module);
+
+    if (!Array.isArray(currentRecords)) {
+      throw new Error("Réponse incorrecte du serveur.");
+    }
+
+    const editable = canWrite(module);
+
+    const record = currentRecords.find(
+      item => item.id === editingId
+    );
+
+    const recordData = record ? getRecordData(record) : {};
+
+    const professorSubjectModule =
+      currentUser.role === "professeur" &&
+      ["homework", "grades"].includes(module);
+
+    const availableSubjects = mySubjects.includes("Toutes les matières")
+      ? subjects
+      : mySubjects;
+
+    const canUseSubjectModule =
+      !professorSubjectModule || availableSubjects.length > 0;
+
+    const formHTML = editable ? `
+      <section class="module-form-panel">
+        <h3>
+          ${editingId
+            ? "Modifier une information"
+            : "Ajouter une information"
+          }
+        </h3>
+
+        ${professorSubjectModule && !canUseSubjectModule ? `
+          <p>
+            Aucune matière ne vous a été attribuée.
+            Contactez le principal.
+          </p>
+        ` : `
+          <form id="recordForm" class="record-form">
+
+            ${(fields[module] || []).map(field => {
+              if (
+                field[0] === "subject" &&
+                professorSubjectModule
+              ) {
+                return renderField(
+                  ["subject", "Matière", "select", availableSubjects],
+                  recordData.subject || availableSubjects[0] || ""
+                );
+              }
+
+              return renderField(
+                field,
+                recordData[field[0]] ?? ""
+              );
+            }).join("")}
+
+            <div class="form-actions">
+              <button type="submit" class="primary-button">
+                ${editingId ? "Enregistrer" : "Ajouter"}
+              </button>
+
+              ${editingId ? `
+                <button type="button" id="cancelEdit">
+                  Annuler
+                </button>
+              ` : ""}
+            </div>
+          </form>
+        `}
+      </section>
+    ` : "";
+
+    const recordsHTML = currentRecords.length
+      ? currentRecords.map(item =>
+          renderRecordCard(item, module)
+        ).join("")
+      : `
+        <p class="empty-state">
+          Aucune information enregistrée pour le moment.
+        </p>
+      `;
+
+    pageContent.innerHTML = `
+      <div class="module-heading">
+        <div>
+          <p class="eyebrow">ÉLYNDORIA • GESTION SCOLAIRE</p>
+          <h2>${escapeHTML(title)}</h2>
+          <p>
+            ${currentRecords.length} élément(s) enregistré(s)
+          </p>
+        </div>
+      </div>
+
+      ${formHTML}
+
+      <section class="records-section">
+        <h3>Informations enregistrées</h3>
+        <div class="records-list">
+          ${recordsHTML}
+        </div>
+      </section>
+    `;
+
+    const form = document.getElementById("recordForm");
+
+    if (form) {
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const data = {};
+
+        for (const [key, value] of new FormData(form).entries()) {
+          data[key] = value.trim();
+        }
+
+        for (const key of ["value", "coefficient", "duration"]) {
+          if (data[key] !== undefined && data[key] !== "") {
+            data[key] = Number(data[key]);
+          }
+        }
+
+        if (
+          module === "grades" &&
+          (
+            data.value < 0 ||
+            data.value > 20 ||
+            data.coefficient <= 0
+          )
+        ) {
+          alert(
+            "La note doit être entre 0 et 20 et le coefficient supérieur à zéro."
+          );
+          return;
+        }
+
+        if (module === "detention" && data.duration <= 0) {
+          alert("La durée doit être supérieure à zéro.");
+          return;
+        }
+
+        try {
+          if (editingId) {
+            await api(
+              `/api/records/${module}/${editingId}`,
+              {
+                method: "PATCH",
+                body: JSON.stringify(data)
+              }
+            );
+
+            editingId = null;
+            showMessage("Modification enregistrée.");
+          } else {
+            await api(
+              `/api/records/${module}`,
+              {
+                method: "POST",
+                body: JSON.stringify(data)
+              }
+            );
+
+            showMessage("Information ajoutée.");
+          }
+
+          await renderRecordModule(module);
+
+        } catch (error) {
+          alert(error.message);
+        }
       });
     }
 
-    res.clearCookie("elyndoria.sid");
-    res.json({ message: "Déconnexion réussie." });
-  });
-});
-
-// COMPTES
-app.get("/api/admin/users", requirePrincipal, (req, res) => {
-  const users = db.prepare(`
-    SELECT id, username, role, active, created_at
-    FROM users ORDER BY created_at DESC
-  `).all();
-
-  res.json(users);
-});
-
-app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
-  const id = Number(req.params.id);
-  const role = String(req.body.role || "");
-  const active = req.body.active;
-
-  const allowedRoles = [
-    "principal_adjoint", "cpe", "professeur",
-    "eleve", "parent", "secretariat", "pending"
-  ];
-
-  if (!Number.isInteger(id) || id < 1 ||
-      !allowedRoles.includes(role) ||
-      typeof active !== "boolean") {
-    return res.status(400).json({ error: "Données invalides." });
-  }
-
-  const target = db.prepare(
-    "SELECT id, username, role FROM users WHERE id = ?"
-  ).get(id);
-
-  if (!target) {
-    return res.status(404).json({ error: "Compte introuvable." });
-  }
-
-  if (target.role === "principal" || target.username === "l.sanchez") {
-    return res.status(403).json({
-      error: "Le compte principal ne peut pas être modifié."
-    });
-  }
-
-  db.prepare(`
-    UPDATE users SET role = ?, active = ? WHERE id = ?
-  `).run(role, active ? 1 : 0, id);
-
-  res.json({ message: "Compte mis à jour." });
-});
-
-// MATIÈRES DU PROFESSEUR CONNECTÉ
-app.get("/api/my-subjects", requireLogin, (req, res) => {
-  const user = getUser(req);
-
-  if (user.role !== "professeur") {
-    return res.status(403).json({ error: "Accès réservé aux professeurs." });
-  }
-
-  res.json({ subjects: getTeacherSubjects(user.username) });
-});
-
-// LECTURE DES MODULES
-app.get("/api/records/:module", requireLogin, (req, res) => {
-  const module = req.params.module;
-  const user = getUser(req);
-
-  if (!validModule(module)) {
-    return res.status(404).json({ error: "Module inconnu." });
-  }
-
-  if (!canAccess(user.role, readPermissions, module)) {
-    return res.status(403).json({ error: "Accès refusé." });
-  }
-
-  const rows = db.prepare(`
-    SELECT * FROM school_records
-    WHERE module = ? ORDER BY id DESC
-  `).all(module);
-
-  let records = rows.map(parseRecord);
-
-  if (user.role === "eleve" || user.role === "parent") {
-    records = records.filter(record =>
-      studentOrParentCanSee(user, record)
+    document.getElementById("cancelEdit")?.addEventListener(
+      "click",
+      () => {
+        editingId = null;
+        renderRecordModule(module);
+      }
     );
-  }
 
-  if (user.role === "professeur" &&
-      ["homework", "grades"].includes(module)) {
-    const assigned = getTeacherSubjects(user.username);
-
-    records = records.filter(record =>
-      assigned.includes("Toutes les matières") ||
-      assigned.includes(record.subject)
-    );
-  }
-
-  res.json(records);
-});
-
-// CRÉATION D'UNE FICHE
-app.post("/api/records/:module", requireLogin, (req, res) => {
-  const module = req.params.module;
-  const user = getUser(req);
-  const data = req.body;
-
-  if (!validModule(module)) {
-    return res.status(404).json({ error: "Module inconnu." });
-  }
-
-  if (!canAccess(user.role, createPermissions, module)) {
-    return res.status(403).json({ error: "Création interdite." });
-  }
-
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return res.status(400).json({ error: "Données invalides." });
-  }
-
-  if (!professorCanUseSubject(user, module, data.subject)) {
-    return res.status(403).json({
-      error: "Cette matière ne vous est pas attribuée."
+    pageContent.querySelectorAll("[data-edit]").forEach(button => {
+      button.addEventListener("click", () => {
+        editingId = Number(button.dataset.edit);
+        renderRecordModule(module);
+      });
     });
-  }
 
-  const result = db.prepare(`
-    INSERT INTO school_records (module, owner_id, data)
-    VALUES (?, ?, ?)
-  `).run(module, user.id, JSON.stringify(data));
+    pageContent.querySelectorAll("[data-delete]").forEach(button => {
+      button.addEventListener("click", async () => {
+        if (!confirm("Veux-tu vraiment supprimer cette information ?")) {
+          return;
+        }
 
-  res.status(201).json({
-    id: Number(result.lastInsertRowid),
-    ...data
-  });
-});
+        try {
+          await api(
+            `/api/records/${module}/${button.dataset.delete}`,
+            { method: "DELETE" }
+          );
 
-// MODIFICATION D'UNE FICHE
-app.patch("/api/records/:module/:id", requireLogin, (req, res) => {
-  const module = req.params.module;
-  const id = Number(req.params.id);
-  const user = getUser(req);
-  const data = req.body;
+          editingId = null;
+          showMessage("Information supprimée.");
 
-  if (!validModule(module)) {
-    return res.status(404).json({ error: "Module inconnu." });
-  }
+          await renderRecordModule(module);
 
-  if (!canAccess(user.role, updatePermissions, module)) {
-    return res.status(403).json({ error: "Modification interdite." });
-  }
-
-  if (!Number.isInteger(id) || id < 1 ||
-      !data || typeof data !== "object" || Array.isArray(data)) {
-    return res.status(400).json({ error: "Données invalides." });
-  }
-
-  if (!professorCanUseSubject(user, module, data.subject)) {
-    return res.status(403).json({
-      error: "Cette matière ne vous est pas attribuée."
+        } catch (error) {
+          alert(error.message);
+        }
+      });
     });
+
+  } catch (error) {
+    showError(error.message);
   }
+}
 
-  const result = db.prepare(`
-    UPDATE school_records
-    SET data = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND module = ?
-  `).run(JSON.stringify(data), id, module);
+async function renderRequests() {
+  pageContent.innerHTML = `
+    <h2>Demandes de comptes</h2>
+    <p>Chargement...</p>
+  `;
 
-  if (!result.changes) {
-    return res.status(404).json({ error: "Fiche introuvable." });
-  }
+  try {
+    const users = await api("/api/admin/users");
 
-  res.json({ id, ...data });
-});
+    const requests = users.filter(user => !user.active);
 
-// SUPPRESSION
-app.delete("/api/records/:module/:id", requireLogin, (req, res) => {
-  const module = req.params.module;
-  const id = Number(req.params.id);
-  const user = getUser(req);
+    pageContent.innerHTML = `
+      <h2>Demandes de comptes</h2>
+      <p>${requests.length} demande(s) en attente</p>
 
-  if (!validModule(module)) {
-    return res.status(404).json({ error: "Module inconnu." });
-  }
+      <div class="records-list">
+        ${requests.length ? requests.map(user => `
+          <article class="record-card">
+            <h3>${escapeHTML(user.username)}</h3>
+            <p>Compte en attente de validation</p>
 
-  if (!canAccess(user.role, deletePermissions, module)) {
-    return res.status(403).json({ error: "Suppression interdite." });
-  }
+            <label class="form-field">
+              <span>Attribuer un rôle</span>
 
-  if (!Number.isInteger(id) || id < 1) {
-    return res.status(400).json({ error: "Identifiant invalide." });
-  }
+              <select id="role-${user.id}">
+                ${roleOptions.map(([value, label]) => `
+                  <option value="${value}">
+                    ${escapeHTML(label)}
+                  </option>
+                `).join("")}
+              </select>
+            </label>
 
-  const result = db.prepare(`
-    DELETE FROM school_records WHERE id = ? AND module = ?
-  `).run(id, module);
-
-  if (!result.changes) {
-    return res.status(404).json({ error: "Fiche introuvable." });
-  }
-
-  res.json({ message: "Fiche supprimée." });
-});
-
-// SITE
-app.use(express.static(path.join(__dirname, "public")));
-
-app.get("/dashboard", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "dashboard.html"));
-});
-
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
-});
-
-app.use((err, req, res, next) => {
-  console.error("Erreur serveur :", err);
-  res.status(500).json({ error: "Une erreur interne est survenue." });
-});
-
-createPrincipal()
-  .then(() => {
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(`ÉLYNDORIA démarré sur le port ${PORT}`);
-    });
-  })
-  .catch(error => {
-    console.error("Impossible de démarrer ÉLYNDORIA :", error);
-    process.exit(1);
-  });
+            <button
+              type="button"
+              data-approve="${user.id}">
+              Valide
