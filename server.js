@@ -12,11 +12,13 @@ app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+// Vérification des variables Render
 if (!process.env.SESSION_SECRET || !process.env.PRINCIPAL1_PASSWORD) {
   console.error("Variables SESSION_SECRET et PRINCIPAL1_PASSWORD manquantes.");
   process.exit(1);
 }
 
+// Sessions
 app.use(session({
   name: "elyndoria.sid",
   secret: process.env.SESSION_SECRET,
@@ -30,7 +32,7 @@ app.use(session({
   }
 }));
 
-// Conserver la même base de données.
+// Base de données
 const db = new Database(
   process.env.DB_FILE || path.join(__dirname, "elyndoria-v3.db")
 );
@@ -93,6 +95,7 @@ const subjects = [
   "Toutes les matières"
 ];
 
+// Création du compte principal
 const principal = db.prepare(
   "SELECT id FROM users WHERE username = ?"
 ).get("l.sanchez");
@@ -109,6 +112,7 @@ if (!principal) {
   `).run("l.sanchez", password);
 }
 
+// Récupération utilisateur
 function getUser(id) {
   return db.prepare(`
     SELECT id, username, role, active
@@ -150,56 +154,73 @@ function validModule(module) {
   return modules.includes(module);
 }
 
+// Permissions de lecture
 function canAccess(role, module) {
   if (role === "principal") return true;
 
   const permissions = {
-    professeur: [
-      "students", "teachers", "classes", "timetable",
-      "grades", "homework", "attendance", "detention",
-      "observations", "messages", "agenda", "documents"
-    ],
+    professeur: modules,
     eleve: [
-      "timetable", "grades", "homework",
-      "attendance", "detention", "agenda", "documents"
+      "timetable",
+      "grades",
+      "homework",
+      "attendance",
+      "detention",
+      "agenda",
+      "documents"
     ],
     parent: [
-      "timetable", "grades", "homework",
-      "attendance", "detention", "agenda", "documents"
+      "timetable",
+      "grades",
+      "homework",
+      "attendance",
+      "detention",
+      "agenda",
+      "documents"
     ]
   };
 
   return (permissions[role] || []).includes(module);
 }
 
+// Permissions d'ajout
 function canWrite(role, module) {
   const permissions = {
     principal: modules,
     professeur: [
-      "grades", "homework", "detention",
-      "observations", "messages", "documents"
+      "grades",
+      "homework",
+      "detention",
+      "observations",
+      "messages",
+      "documents"
     ]
   };
 
   return (permissions[role] || []).includes(module);
 }
 
+// Permissions de modification
 function canEdit(role, module) {
   const permissions = {
     principal: modules,
     professeur: [
-      "grades", "homework", "observations",
-      "messages", "documents"
+      "grades",
+      "homework",
+      "observations",
+      "messages",
+      "documents"
     ]
   };
 
   return (permissions[role] || []).includes(module);
 }
 
-function canDelete(role, module) {
+function canDelete(role) {
   return role === "principal";
 }
 
+// Matières attribuées aux professeurs
 function getTeacherSubjects(username) {
   const records = db.prepare(`
     SELECT data FROM school_records
@@ -238,10 +259,13 @@ function professorCanUseSubject(req, module, data) {
 
   const assigned = getTeacherSubjects(req.user.username);
 
-  return assigned.includes("Toutes les matières") ||
-    assigned.includes(data.subject);
+  return (
+    assigned.includes("Toutes les matières") ||
+    assigned.includes(data.subject)
+  );
 }
 
+// Vérification des données visibles par les élèves et parents
 function studentOrParentCanSee(user, data) {
   const identifiers = [
     data.username,
@@ -292,6 +316,7 @@ app.post("/api/register", async (req, res) => {
 
   } catch (error) {
     console.error(error);
+
     res.status(500).json({
       error: "Impossible de créer le compte."
     });
@@ -347,6 +372,7 @@ app.post("/api/login", async (req, res) => {
 
   } catch (error) {
     console.error(error);
+
     res.status(500).json({
       error: "Erreur pendant la connexion."
     });
@@ -382,15 +408,19 @@ app.get(
   }
 );
 
+// MODIFICATION DES COMPTES
 app.patch(
   "/api/admin/users/:id",
   requireLogin,
   requirePrincipal,
   (req, res) => {
     const id = Number(req.params.id);
-    const user = db.prepare(
-      "SELECT id, username, role FROM users WHERE id = ?"
-    ).get(id);
+
+    const user = db.prepare(`
+      SELECT id, username, role, active
+      FROM users
+      WHERE id = ?
+    `).get(id);
 
     if (!user) {
       return res.status(404).json({
@@ -424,8 +454,8 @@ app.patch(
       SET role = ?, active = ?
       WHERE id = ?
     `).run(
-      role || user.role,
-      active === undefined ? 0 : Number(active),
+      role === undefined ? user.role : role,
+      active === undefined ? user.active : Number(active),
       id
     );
 
@@ -482,14 +512,11 @@ app.get("/api/records/:module", requireLogin, (req, res) => {
   res.json(records);
 });
 
-// AJOUT
+// AJOUT DE DONNÉES
 app.post("/api/records/:module", requireLogin, (req, res) => {
   const module = req.params.module;
 
-  if (
-    !validModule(module) ||
-    !canWrite(req.user.role, module)
-  ) {
+  if (!validModule(module) || !canWrite(req.user.role, module)) {
     return res.status(403).json({
       error: "Vous ne pouvez pas ajouter dans ce module."
     });
@@ -497,13 +524,18 @@ app.post("/api/records/:module", requireLogin, (req, res) => {
 
   const data = req.body;
 
-  if (
-    !data ||
-    typeof data !== "object" ||
-    Array.isArray(data)
-  ) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
     return res.status(400).json({
       error: "Données invalides."
+    });
+  }
+
+  if (
+    module === "homework" &&
+    !subjects.includes(data.subject)
+  ) {
+    return res.status(400).json({
+      error: "Veuillez choisir une matière valide pour ce devoir."
     });
   }
 
@@ -524,7 +556,7 @@ app.post("/api/records/:module", requireLogin, (req, res) => {
   });
 });
 
-// MODIFICATION
+// MODIFICATION DE DONNÉES
 app.patch(
   "/api/records/:module/:id",
   requireLogin,
@@ -532,10 +564,7 @@ app.patch(
     const module = req.params.module;
     const id = Number(req.params.id);
 
-    if (
-      !validModule(module) ||
-      !canEdit(req.user.role, module)
-    ) {
+    if (!validModule(module) || !canEdit(req.user.role, module)) {
       return res.status(403).json({
         error: "Modification interdite."
       });
@@ -557,6 +586,15 @@ app.patch(
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       return res.status(400).json({
         error: "Données invalides."
+      });
+    }
+
+    if (
+      module === "homework" &&
+      !subjects.includes(data.subject)
+    ) {
+      return res.status(400).json({
+        error: "Veuillez choisir une matière valide pour ce devoir."
       });
     }
 
@@ -584,10 +622,7 @@ app.delete(
     const module = req.params.module;
     const id = Number(req.params.id);
 
-    if (
-      !validModule(module) ||
-      !canDelete(req.user.role, module)
-    ) {
+    if (!validModule(module) || !canDelete(req.user.role)) {
       return res.status(403).json({
         error: "Suppression interdite."
       });
@@ -619,7 +654,7 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-// ERREURS
+// GESTION DES ERREURS
 app.use((error, req, res, next) => {
   console.error(error);
 
@@ -628,141 +663,7 @@ app.use((error, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
+// DÉMARRAGE DU SERVEUR
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`ÉLYNDORIA démarré sur le port ${PORT}`);
 });
-
-                  <option value="${value}"
-                    ${user.role === value ? "selected" : ""}>
-                    ${escapeHTML(label)}
-                  </option>
-                `).join("")}
-                </select>
-              </label>
-            ` : ""}
-
-            <label class="form-field">
-              <span>Statut du compte</span>
-              <select id="active-${user.id}">
-                <option value="true" ${user.active ? "selected" : ""}>
-                  Actif
-                </option>
-                <option value="false" ${!user.active ? "selected" : ""}>
-                  Inactif
-                </option>
-              </select>
-            </label>
-
-            ${user.role !== "principal" ? `
-              <button type="button" data-save-user="${user.id}"
-                class="primary-button">
-                Enregistrer
-              </button>
-            ` : ""}
-          </article>
-        `).join("")}
-      </div>
-    `;
-
-    pageContent.querySelectorAll("[data-save-user]").forEach(button => {
-      button.addEventListener("click", async () => {
-        const id = Number(button.dataset.saveUser);
-        const user = users.find(item => item.id === id);
-
-        const role = document.getElementById(`role-${id}`).value;
-        const active = document.getElementById(`active-${id}`).value === "true";
-
-        try {
-          await api(`/api/admin/users/${id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ role, active })
-          });
-
-          showMessage("Compte mis à jour.");
-          await renderSettings();
-        } catch (error) {
-          alert(error.message);
-        }
-      });
-    });
-
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-async function renderPage() {
-  renderNavigation();
-
-  if (currentPage === "dashboard") {
-    renderDashboard();
-    return;
-  }
-
-  if (currentPage === "requests") {
-    await renderRequests();
-    return;
-  }
-
-  if (currentPage === "settings") {
-    await renderSettings();
-    return;
-  }
-
-  if (moduleNames[currentPage]) {
-    await renderRecordModule(currentPage);
-    return;
-  }
-
-  currentPage = "dashboard";
-  renderDashboard();
-}
-
-async function initializeDashboard() {
-  try {
-    if (
-      !pageContent ||
-      !navigationElement ||
-      !dashboardElement ||
-      !loadingElement
-    ) {
-      throw new Error("Un élément du tableau de bord est introuvable.");
-    }
-
-    const result = await api("/api/me");
-
-    if (!result.user) {
-      throw new Error("Impossible de récupérer votre compte.");
-    }
-
-    currentUser = result.user;
-
-    document.getElementById("welcomeTitle").textContent =
-      `Bienvenue, ${currentUser.username}`;
-
-    document.getElementById("userRole").textContent =
-      roleNames[currentUser.role] || currentUser.role;
-
-    await loadMySubjects();
-
-    loadingElement.hidden = true;
-    dashboardElement.hidden = false;
-
-    document.getElementById("logoutButton")
-      ?.addEventListener("click", async () => {
-        try {
-          await api("/api/logout", { method: "POST" });
-          window.location.replace("/");
-        } catch (error) {
-          alert(error.message);
-        }
-      });
-
-    await renderPage();
-
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-document.addEventListener("DOMContentLoaded", initializeDashboard);
