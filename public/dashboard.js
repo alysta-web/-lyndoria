@@ -220,6 +220,11 @@ async function api(url, options = {}) {
 }
 
 function showError(message) {
+  if (!loadingElement) {
+    alert(message);
+    return;
+  }
+
   loadingElement.hidden = false;
   loadingElement.innerHTML = `
     <div class="transition-logo">É</div>
@@ -237,6 +242,7 @@ function showMessage(message) {
   notice.id = "appMessage";
   notice.className = "app-notice";
   notice.textContent = message;
+
   pageContent.prepend(notice);
 }
 
@@ -386,10 +392,12 @@ function renderField(field, value = "") {
   `;
 }
 
-function renderRecordCard(record, module) {
+function renderRecordCard(record, module, hideSubject = false) {
   const data = getRecordData(record);
 
   const details = (fields[module] || []).map(([key, label]) => {
+    if (hideSubject && key === "subject") return "";
+
     const value = data[key];
 
     if (value === undefined || value === null || value === "") {
@@ -426,6 +434,45 @@ function renderRecordCard(record, module) {
   `;
 }
 
+function renderHomeworkBySubject(records) {
+  const grouped = {};
+
+  records.forEach(record => {
+    const data = getRecordData(record);
+    const subject = data.subject || "Autre matière";
+
+    if (!grouped[subject]) {
+      grouped[subject] = [];
+    }
+
+    grouped[subject].push(record);
+  });
+
+  const orderedSubjects = [
+    ...subjects.filter(subject =>
+      subject !== "Toutes les matières" && grouped[subject]
+    ),
+    ...Object.keys(grouped).filter(subject =>
+      !subjects.includes(subject)
+    )
+  ];
+
+  if (!orderedSubjects.length) {
+    return `<p class="empty-state">Aucun devoir enregistré pour le moment.</p>`;
+  }
+
+  return orderedSubjects.map(subject => `
+    <section class="homework-subject">
+      <h3 class="homework-subject-title">${escapeHTML(subject)}</h3>
+      <div class="records-list">
+        ${grouped[subject].map(record =>
+          renderRecordCard(record, "homework", true)
+        ).join("")}
+      </div>
+    </section>
+  `).join("");
+}
+
 async function renderRecordModule(module) {
   const title = moduleNames[module];
 
@@ -451,7 +498,7 @@ async function renderRecordModule(module) {
       ["homework", "grades"].includes(module);
 
     const availableSubjects = mySubjects.includes("Toutes les matières")
-      ? subjects
+      ? subjects.filter(subject => subject !== "Toutes les matières")
       : mySubjects;
 
     const canUseSubjectModule =
@@ -488,9 +535,11 @@ async function renderRecordModule(module) {
       </section>
     ` : "";
 
-    const recordsHTML = currentRecords.length
-      ? currentRecords.map(item => renderRecordCard(item, module)).join("")
-      : `<p class="empty-state">Aucune information enregistrée pour le moment.</p>`;
+    const recordsHTML = module === "homework"
+      ? renderHomeworkBySubject(currentRecords)
+      : currentRecords.length
+        ? currentRecords.map(item => renderRecordCard(item, module)).join("")
+        : `<p class="empty-state">Aucune information enregistrée pour le moment.</p>`;
 
     pageContent.innerHTML = `
       <div class="module-heading">
@@ -638,8 +687,8 @@ async function renderRequests() {
             body: JSON.stringify({ role, active: true })
           });
 
-          showMessage("Compte validé avec succès.");
           await renderRequests();
+          showMessage("Compte validé avec succès.");
         } catch (error) {
           alert(error.message);
         }
@@ -671,43 +720,4 @@ async function renderSettings() {
                 <span>Modifier le rôle</span>
                 <select id="role-${user.id}">
                   ${roleOptions.map(([value, label]) => `
-                    <option value="${value}" ${user.role === value ? "selected" : ""}>
-                      ${escapeHTML(label)}
-                    </option>
-                  `).join("")}
-                </select>
-              </label>
-
-              <button type="button" data-save-user="${user.id}">
-                Enregistrer le rôle
-              </button>
-
-              <button type="button" data-toggle-user="${user.id}">
-                ${user.active ? "Désactiver" : "Activer"}
-              </button>
-            ` : ""}
-          </article>
-        `).join("")}
-      </div>
-    `;
-
-    pageContent.querySelectorAll("[data-save-user]").forEach(button => {
-      button.addEventListener("click", async () => {
-        const id = Number(button.dataset.saveUser);
-        const user = users.find(item => item.id === id);
-        const role = document.getElementById(`role-${id}`).value;
-
-        try {
-          await api(`/api/admin/users/${id}`, {
-            method: "PATCH",
-            body: JSON.stringify({
-              role,
-              active: Boolean(user.active)
-            })
-          });
-
-          showMessage("Rôle modifié.");
-          await renderSettings();
-        } catch (error) {
-          alert(error.message);
-        }
+        
