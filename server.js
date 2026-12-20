@@ -9,60 +9,58 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.set("trust proxy", 1);
-
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-const SESSION_SECRET = process.env.SESSION_SECRET;
-const PRINCIPAL1_PASSWORD = process.env.PRINCIPAL1_PASSWORD;
-
-if (!SESSION_SECRET || !PRINCIPAL1_PASSWORD) {
-  console.error(
-    "Configure SESSION_SECRET et PRINCIPAL1_PASSWORD dans Render."
-  );
+if (!process.env.SESSION_SECRET || !process.env.PRINCIPAL1_PASSWORD) {
+  console.error("Variables SESSION_SECRET et PRINCIPAL1_PASSWORD manquantes.");
   process.exit(1);
 }
 
 app.use(session({
   name: "elyndoria.sid",
-  secret: SESSION_SECRET,
+  secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: 1000 * 60 * 60 * 8
+    maxAge: 8 * 60 * 60 * 1000
   }
 }));
 
+// Conserver la même base de données.
 const db = new Database(
   process.env.DB_FILE || path.join(__dirname, "elyndoria-v3.db")
 );
 
 db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
+    username TEXT UNIQUE NOT NULL,
+    password TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'pending',
     active INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
 
   CREATE TABLE IF NOT EXISTS school_records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     module TEXT NOT NULL,
-    owner_id INTEGER,
     data TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(owner_id) REFERENCES users(id)
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
 `);
+
+const roles = [
+  "principal",
+  "professeur",
+  "eleve",
+  "parent"
+];
 
 const modules = [
   "students",
@@ -95,124 +93,51 @@ const subjects = [
   "Toutes les matières"
 ];
 
-const readPermissions = {
-  principal: modules,
-  principal_adjoint: modules,
+const principal = db.prepare(
+  "SELECT id FROM users WHERE username = ?"
+).get("l.sanchez");
 
-  cpe: [
-    "students", "classes", "attendance", "detention",
-    "observations", "messages", "agenda", "documents", "timetable"
-  ],
+if (!principal) {
+  const password = bcrypt.hashSync(
+    process.env.PRINCIPAL1_PASSWORD,
+    12
+  );
 
-  professeur: [
-    "students", "classes", "timetable", "grades", "homework",
-    "attendance", "detention", "observations", "messages",
-    "agenda", "documents"
-  ],
+  db.prepare(`
+    INSERT INTO users (username, password, role, active)
+    VALUES (?, ?, 'principal', 1)
+  `).run("l.sanchez", password);
+}
 
-  eleve: [
-    "timetable", "grades", "homework", "attendance",
-    "detention", "observations", "messages", "agenda", "documents"
-  ],
-
-  parent: [
-    "timetable", "grades", "homework", "attendance",
-    "detention", "observations", "messages", "agenda", "documents"
-  ],
-
-  secretariat: [
-    "students", "teachers", "classes", "attendance",
-    "messages", "agenda", "documents"
-  ]
-};
-
-const createPermissions = {
-  principal: modules,
-  principal_adjoint: modules,
-
-  cpe: [
-    "attendance", "detention", "observations",
-    "messages", "agenda", "documents"
-  ],
-
-  professeur: [
-    "grades", "homework", "detention",
-    "observations", "messages", "documents"
-  ],
-
-  eleve: [],
-  parent: [],
-
-  secretariat: [
-    "students", "teachers", "classes", "attendance",
-    "messages", "agenda", "documents"
-  ]
-};
-
-const updatePermissions = {
-  principal: modules,
-  principal_adjoint: modules,
-
-  cpe: [
-    "attendance", "detention", "observations",
-    "messages", "agenda", "documents"
-  ],
-
-  professeur: [
-    "grades", "homework", "observations",
-    "messages", "documents"
-  ],
-
-  eleve: [],
-  parent: [],
-
-  secretariat: [
-    "students", "teachers", "classes", "attendance",
-    "messages", "agenda", "documents"
-  ]
-};
-
-const deletePermissions = {
-  principal: modules,
-  principal_adjoint: modules,
-
-  cpe: [
-    "attendance", "detention", "observations",
-    "messages", "agenda", "documents"
-  ],
-
-  professeur: [
-    "grades", "homework", "observations"
-  ],
-
-  eleve: [],
-  parent: [],
-
-  secretariat: [
-    "students", "teachers", "classes", "attendance"
-  ]
-};
-
-function getUser(req) {
-  return req.session.user || null;
+function getUser(id) {
+  return db.prepare(`
+    SELECT id, username, role, active
+    FROM users
+    WHERE id = ?
+  `).get(id);
 }
 
 function requireLogin(req, res, next) {
-  const user = getUser(req);
-
-  if (!user || !user.active) {
+  if (!req.session.user) {
     return res.status(401).json({
       error: "Vous devez vous connecter."
     });
   }
 
+  const user = getUser(req.session.user.id);
+
+  if (!user || !user.active) {
+    return res.status(401).json({
+      error: "Compte inactif ou introuvable."
+    });
+  }
+
+  req.user = user;
   next();
 }
 
 function requirePrincipal(req, res, next) {
-  const user = getUser(req);
-
-  if (!user || user.role !== "principal") {
+  if (req.user.role !== "principal") {
     return res.status(403).json({
       error: "Accès réservé au principal."
     });
@@ -225,103 +150,110 @@ function validModule(module) {
   return modules.includes(module);
 }
 
-function canAccess(role, permissions, module) {
-  return Array.isArray(permissions[role]) &&
-    permissions[role].includes(module);
+function canAccess(role, module) {
+  if (role === "principal") return true;
+
+  const permissions = {
+    professeur: [
+      "students", "teachers", "classes", "timetable",
+      "grades", "homework", "attendance", "detention",
+      "observations", "messages", "agenda", "documents"
+    ],
+    eleve: [
+      "timetable", "grades", "homework",
+      "attendance", "detention", "agenda", "documents"
+    ],
+    parent: [
+      "timetable", "grades", "homework",
+      "attendance", "detention", "agenda", "documents"
+    ]
+  };
+
+  return (permissions[role] || []).includes(module);
 }
 
-function parseRecord(row) {
-  return {
-    id: row.id,
-    ...JSON.parse(row.data),
-    created_at: row.created_at,
-    updated_at: row.updated_at
+function canWrite(role, module) {
+  const permissions = {
+    principal: modules,
+    professeur: [
+      "grades", "homework", "detention",
+      "observations", "messages", "documents"
+    ]
   };
+
+  return (permissions[role] || []).includes(module);
+}
+
+function canEdit(role, module) {
+  const permissions = {
+    principal: modules,
+    professeur: [
+      "grades", "homework", "observations",
+      "messages", "documents"
+    ]
+  };
+
+  return (permissions[role] || []).includes(module);
+}
+
+function canDelete(role, module) {
+  return role === "principal";
 }
 
 function getTeacherSubjects(username) {
-  const rows = db.prepare(`
-    SELECT data
-    FROM school_records
+  const records = db.prepare(`
+    SELECT data FROM school_records
     WHERE module = 'teachers'
   `).all();
 
   return [...new Set(
-    rows
-      .map(row => JSON.parse(row.data))
-      .filter(teacher =>
-        String(teacher.username || "").trim().toLowerCase() ===
-        String(username).trim().toLowerCase()
-      )
-      .map(teacher => teacher.subject)
-      .filter(subject => subjects.includes(subject))
+    records.flatMap(record => {
+      try {
+        const data = JSON.parse(record.data);
+
+        return data.username === username
+          ? [data.subject]
+          : [];
+      } catch {
+        return [];
+      }
+    }).filter(Boolean)
   )];
 }
 
-function professorCanUseSubject(user, module, subject) {
-  if (user.role !== "professeur") {
+function parseRecord(record) {
+  return {
+    id: record.id,
+    ...JSON.parse(record.data)
+  };
+}
+
+function professorCanUseSubject(req, module, data) {
+  if (
+    req.user.role !== "professeur" ||
+    !["grades", "homework"].includes(module)
+  ) {
     return true;
   }
 
-  if (!["homework", "grades"].includes(module)) {
-    return true;
-  }
+  const assigned = getTeacherSubjects(req.user.username);
 
-  const assigned = getTeacherSubjects(user.username);
-
-  return (
-    assigned.includes("Toutes les matières") ||
-    assigned.includes(subject)
-  );
+  return assigned.includes("Toutes les matières") ||
+    assigned.includes(data.subject);
 }
 
 function studentOrParentCanSee(user, data) {
-  const username = String(user.username).toLowerCase();
-
-  const studentIds = [
+  const identifiers = [
+    data.username,
     data.identifiant,
     data.identifiant_eleve,
     data.identifiantEleve,
-    data.eleve,
-    data.élève
-  ]
-    .filter(Boolean)
-    .map(value => String(value).toLowerCase());
-
-  const parentIds = [
     data.identifiant_parent,
     data.identifiantParent,
     data.parent
-  ]
-    .filter(Boolean)
-    .map(value => String(value).toLowerCase());
+  ];
 
-  if (user.role === "eleve") {
-    return studentIds.includes(username);
-  }
-
-  if (user.role === "parent") {
-    return parentIds.includes(username);
-  }
-
-  return true;
-}
-
-async function createPrincipal() {
-  const existing = db.prepare(
-    "SELECT id FROM users WHERE username = ?"
-  ).get("l.sanchez");
-
-  if (!existing) {
-    const hash = await bcrypt.hash(PRINCIPAL1_PASSWORD, 12);
-
-    db.prepare(`
-      INSERT INTO users (username, password_hash, role, active)
-      VALUES (?, ?, 'principal', 1)
-    `).run("l.sanchez", hash);
-
-    console.log("Compte principal créé.");
-  }
+  return identifiers.includes(user.username);
 }
 
 // INSCRIPTION
@@ -330,15 +262,9 @@ app.post("/api/register", async (req, res) => {
     const username = String(req.body.username || "").trim();
     const password = String(req.body.password || "");
 
-    if (username.length < 3 || username.length > 40) {
+    if (username.length < 3 || password.length < 8) {
       return res.status(400).json({
-        error: "Identifiant : entre 3 et 40 caractères."
-      });
-    }
-
-    if (password.length < 10 || password.length > 200) {
-      return res.status(400).json({
-        error: "Le mot de passe doit contenir au moins 10 caractères."
+        error: "Identifiant ou mot de passe invalide."
       });
     }
 
@@ -355,17 +281,17 @@ app.post("/api/register", async (req, res) => {
     const hash = await bcrypt.hash(password, 12);
 
     db.prepare(`
-      INSERT INTO users (username, password_hash, role, active)
+      INSERT INTO users (username, password, role, active)
       VALUES (?, ?, 'pending', 0)
     `).run(username, hash);
 
-    res.status(201).json({
+    res.json({
+      success: true,
       message: "Demande envoyée au principal."
     });
 
   } catch (error) {
-    console.error("Erreur inscription :", error);
-
+    console.error(error);
     res.status(500).json({
       error: "Impossible de créer le compte."
     });
@@ -382,53 +308,45 @@ app.post("/api/login", async (req, res) => {
       "SELECT * FROM users WHERE username = ?"
     ).get(username);
 
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    if (!user || !await bcrypt.compare(password, user.password)) {
       return res.status(401).json({
         error: "Identifiant ou mot de passe incorrect."
       });
     }
 
-    if (!user.active || user.role === "pending") {
+    if (!user.active) {
       return res.status(403).json({
         error: "Votre compte attend la validation du principal."
       });
     }
 
-    req.session.regenerate(error => {
-      if (error) {
-        console.error("Erreur session :", error);
-
-        return res.status(500).json({
-          error: "Impossible d'ouvrir la session."
-        });
-      }
-
-      req.session.user = {
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        active: true
-      };
-
-      req.session.save(saveError => {
-        if (saveError) {
-          console.error("Erreur sauvegarde session :", saveError);
-
-          return res.status(500).json({
-            error: "Impossible d'enregistrer la session."
-          });
-        }
-
-        res.json({
-          message: "Connexion réussie.",
-          user: req.session.user
-        });
+    await new Promise((resolve, reject) => {
+      req.session.regenerate(error => {
+        if (error) reject(error);
+        else resolve();
       });
     });
 
-  } catch (error) {
-    console.error("Erreur connexion :", error);
+    req.session.user = { id: user.id };
 
+    await new Promise((resolve, reject) => {
+      req.session.save(error => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+
+    res.json({
+      success: true,
+      user: {
+        id: user.id,
+        username: user.username,
+        role: user.role
+      }
+    });
+
+  } catch (error) {
+    console.error(error);
     res.status(500).json({
       error: "Erreur pendant la connexion."
     });
@@ -437,178 +355,147 @@ app.post("/api/login", async (req, res) => {
 
 // UTILISATEUR CONNECTÉ
 app.get("/api/me", requireLogin, (req, res) => {
-  res.json({
-    user: getUser(req)
-  });
+  res.json({ user: req.user });
 });
 
 // DÉCONNEXION
-app.post("/api/logout", requireLogin, (req, res) => {
-  req.session.destroy(error => {
-    if (error) {
-      return res.status(500).json({
-        error: "Impossible de fermer la session."
+app.post("/api/logout", (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie("elyndoria.sid");
+    res.json({ success: true });
+  });
+});
+
+// ADMINISTRATION DES COMPTES
+app.get(
+  "/api/admin/users",
+  requireLogin,
+  requirePrincipal,
+  (req, res) => {
+    const users = db.prepare(`
+      SELECT id, username, role, active, created_at
+      FROM users
+      ORDER BY created_at DESC
+    `).all();
+
+    res.json(users);
+  }
+);
+
+app.patch(
+  "/api/admin/users/:id",
+  requireLogin,
+  requirePrincipal,
+  (req, res) => {
+    const id = Number(req.params.id);
+    const user = db.prepare(
+      "SELECT id, username, role FROM users WHERE id = ?"
+    ).get(id);
+
+    if (!user) {
+      return res.status(404).json({
+        error: "Utilisateur introuvable."
       });
     }
 
-    res.clearCookie("elyndoria.sid", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax"
-    });
+    if (user.role === "principal") {
+      return res.status(403).json({
+        error: "Modification du compte principal interdite."
+      });
+    }
 
-    res.json({
-      message: "Déconnexion réussie."
-    });
-  });
-});
+    const role = req.body.role;
+    const active = req.body.active;
 
-// COMPTES
-app.get("/api/admin/users", requirePrincipal, (req, res) => {
-  const users = db.prepare(`
-    SELECT id, username, role, active, created_at
-    FROM users
-    ORDER BY created_at DESC
-  `).all();
+    if (role !== undefined && !roles.includes(role)) {
+      return res.status(400).json({
+        error: "Rôle invalide."
+      });
+    }
 
-  res.json(users);
-});
+    if (active !== undefined && typeof active !== "boolean") {
+      return res.status(400).json({
+        error: "Statut invalide."
+      });
+    }
 
-app.patch("/api/admin/users/:id", requirePrincipal, (req, res) => {
-  const id = Number(req.params.id);
-  const role = String(req.body.role || "");
-  const active = req.body.active;
+    db.prepare(`
+      UPDATE users
+      SET role = ?, active = ?
+      WHERE id = ?
+    `).run(
+      role || user.role,
+      active === undefined ? 0 : Number(active),
+      id
+    );
 
-  const allowedRoles = [
-    "principal_adjoint",
-    "cpe",
-    "professeur",
-    "eleve",
-    "parent",
-    "secretariat",
-    "pending"
-  ];
-
-  if (
-    !Number.isInteger(id) ||
-    id < 1 ||
-    !allowedRoles.includes(role) ||
-    typeof active !== "boolean"
-  ) {
-    return res.status(400).json({
-      error: "Données invalides."
-    });
+    res.json({ success: true });
   }
+);
 
-  const target = db.prepare(
-    "SELECT id, username, role FROM users WHERE id = ?"
-  ).get(id);
-
-  if (!target) {
-    return res.status(404).json({
-      error: "Compte introuvable."
-    });
-  }
-
-  if (
-    target.role === "principal" ||
-    target.username === "l.sanchez"
-  ) {
-    return res.status(403).json({
-      error: "Le compte principal ne peut pas être modifié."
-    });
-  }
-
-  db.prepare(`
-    UPDATE users
-    SET role = ?, active = ?
-    WHERE id = ?
-  `).run(role, active ? 1 : 0, id);
-
-  res.json({
-    message: "Compte mis à jour."
-  });
-});
-
-// MATIÈRES DU PROFESSEUR CONNECTÉ
+// MATIÈRES DU PROFESSEUR
 app.get("/api/my-subjects", requireLogin, (req, res) => {
-  const user = getUser(req);
-
-  if (user.role !== "professeur") {
-    return res.status(403).json({
-      error: "Accès réservé aux professeurs."
-    });
+  if (req.user.role !== "professeur") {
+    return res.json({ subjects: [] });
   }
 
   res.json({
-    subjects: getTeacherSubjects(user.username)
+    subjects: getTeacherSubjects(req.user.username)
   });
 });
 
 // LECTURE DES MODULES
 app.get("/api/records/:module", requireLogin, (req, res) => {
   const module = req.params.module;
-  const user = getUser(req);
 
-  if (!validModule(module)) {
-    return res.status(404).json({
-      error: "Module inconnu."
-    });
-  }
-
-  if (!canAccess(user.role, readPermissions, module)) {
+  if (!validModule(module) || !canAccess(req.user.role, module)) {
     return res.status(403).json({
-      error: "Accès refusé."
+      error: "Accès interdit."
     });
   }
 
-  const rows = db.prepare(`
-    SELECT *
-    FROM school_records
+  let records = db.prepare(`
+    SELECT * FROM school_records
     WHERE module = ?
     ORDER BY id DESC
-  `).all(module);
+  `).all(module).map(parseRecord);
 
-  let records = rows.map(parseRecord);
-
-  if (user.role === "eleve" || user.role === "parent") {
+  if (["eleve", "parent"].includes(req.user.role)) {
     records = records.filter(record =>
-      studentOrParentCanSee(user, record)
+      studentOrParentCanSee(req.user, record)
     );
   }
 
   if (
-    user.role === "professeur" &&
-    ["homework", "grades"].includes(module)
+    req.user.role === "professeur" &&
+    ["grades", "homework"].includes(module)
   ) {
-    const assigned = getTeacherSubjects(user.username);
+    const assigned = getTeacherSubjects(req.user.username);
 
-    records = records.filter(record =>
-      assigned.includes("Toutes les matières") ||
-      assigned.includes(record.subject)
-    );
+    if (!assigned.includes("Toutes les matières")) {
+      records = records.filter(record =>
+        assigned.includes(record.subject)
+      );
+    }
   }
 
   res.json(records);
 });
 
-// CRÉATION
+// AJOUT
 app.post("/api/records/:module", requireLogin, (req, res) => {
   const module = req.params.module;
-  const user = getUser(req);
-  const data = req.body;
 
-  if (!validModule(module)) {
-    return res.status(404).json({
-      error: "Module inconnu."
-    });
-  }
-
-  if (!canAccess(user.role, createPermissions, module)) {
+  if (
+    !validModule(module) ||
+    !canWrite(req.user.role, module)
+  ) {
     return res.status(403).json({
-      error: "Création interdite."
+      error: "Vous ne pouvez pas ajouter dans ce module."
     });
   }
+
+  const data = req.body;
 
   if (
     !data ||
@@ -620,160 +507,127 @@ app.post("/api/records/:module", requireLogin, (req, res) => {
     });
   }
 
-  if (
-    !professorCanUseSubject(user, module, data.subject)
-  ) {
+  if (!professorCanUseSubject(req, module, data)) {
     return res.status(403).json({
       error: "Cette matière ne vous est pas attribuée."
     });
   }
 
   const result = db.prepare(`
-    INSERT INTO school_records (module, owner_id, data)
-    VALUES (?, ?, ?)
-  `).run(module, user.id, JSON.stringify(data));
+    INSERT INTO school_records (module, data)
+    VALUES (?, ?)
+  `).run(module, JSON.stringify(data));
 
-  res.status(201).json({
-    id: Number(result.lastInsertRowid),
-    ...data
+  res.json({
+    success: true,
+    id: result.lastInsertRowid
   });
 });
 
 // MODIFICATION
-app.patch("/api/records/:module/:id", requireLogin, (req, res) => {
-  const module = req.params.module;
-  const id = Number(req.params.id);
-  const user = getUser(req);
-  const data = req.body;
+app.patch(
+  "/api/records/:module/:id",
+  requireLogin,
+  (req, res) => {
+    const module = req.params.module;
+    const id = Number(req.params.id);
 
-  if (!validModule(module)) {
-    return res.status(404).json({
-      error: "Module inconnu."
-    });
+    if (
+      !validModule(module) ||
+      !canEdit(req.user.role, module)
+    ) {
+      return res.status(403).json({
+        error: "Modification interdite."
+      });
+    }
+
+    const record = db.prepare(`
+      SELECT * FROM school_records
+      WHERE id = ? AND module = ?
+    `).get(id, module);
+
+    if (!record) {
+      return res.status(404).json({
+        error: "Information introuvable."
+      });
+    }
+
+    const data = req.body;
+
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return res.status(400).json({
+        error: "Données invalides."
+      });
+    }
+
+    if (!professorCanUseSubject(req, module, data)) {
+      return res.status(403).json({
+        error: "Cette matière ne vous est pas attribuée."
+      });
+    }
+
+    db.prepare(`
+      UPDATE school_records
+      SET data = ?
+      WHERE id = ? AND module = ?
+    `).run(JSON.stringify(data), id, module);
+
+    res.json({ success: true });
   }
-
-  if (!canAccess(user.role, updatePermissions, module)) {
-    return res.status(403).json({
-      error: "Modification interdite."
-    });
-  }
-
-  if (
-    !Number.isInteger(id) ||
-    id < 1 ||
-    !data ||
-    typeof data !== "object" ||
-    Array.isArray(data)
-  ) {
-    return res.status(400).json({
-      error: "Données invalides."
-    });
-  }
-
-  if (
-    !professorCanUseSubject(user, module, data.subject)
-  ) {
-    return res.status(403).json({
-      error: "Cette matière ne vous est pas attribuée."
-    });
-  }
-
-  const result = db.prepare(`
-    UPDATE school_records
-    SET data = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND module = ?
-  `).run(JSON.stringify(data), id, module);
-
-  if (!result.changes) {
-    return res.status(404).json({
-      error: "Fiche introuvable."
-    });
-  }
-
-  res.json({
-    id,
-    ...data
-  });
-});
+);
 
 // SUPPRESSION
-app.delete("/api/records/:module/:id", requireLogin, (req, res) => {
-  const module = req.params.module;
-  const id = Number(req.params.id);
-  const user = getUser(req);
+app.delete(
+  "/api/records/:module/:id",
+  requireLogin,
+  (req, res) => {
+    const module = req.params.module;
+    const id = Number(req.params.id);
 
-  if (!validModule(module)) {
-    return res.status(404).json({
-      error: "Module inconnu."
-    });
+    if (
+      !validModule(module) ||
+      !canDelete(req.user.role, module)
+    ) {
+      return res.status(403).json({
+        error: "Suppression interdite."
+      });
+    }
+
+    const result = db.prepare(`
+      DELETE FROM school_records
+      WHERE id = ? AND module = ?
+    `).run(id, module);
+
+    if (!result.changes) {
+      return res.status(404).json({
+        error: "Information introuvable."
+      });
+    }
+
+    res.json({ success: true });
   }
-
-  if (!canAccess(user.role, deletePermissions, module)) {
-    return res.status(403).json({
-      error: "Suppression interdite."
-    });
-  }
-
-  if (!Number.isInteger(id) || id < 1) {
-    return res.status(400).json({
-      error: "Identifiant invalide."
-    });
-  }
-
-  const result = db.prepare(`
-    DELETE FROM school_records
-    WHERE id = ? AND module = ?
-  `).run(id, module);
-
-  if (!result.changes) {
-    return res.status(404).json({
-      error: "Fiche introuvable."
-    });
-  }
-
-  res.json({
-    message: "Fiche supprimée."
-  });
-});
+);
 
 // FICHIERS DU SITE
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/dashboard", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "dashboard.html")
-  );
+  res.sendFile(path.join(__dirname, "public", "dashboard.html"));
 });
 
 app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "index.html")
-  );
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
 // ERREURS
-app.use((err, req, res, next) => {
-  console.error("Erreur serveur :", err);
+app.use((error, req, res, next) => {
+  console.error(error);
 
   res.status(500).json({
     error: "Une erreur interne est survenue."
   });
 });
 
-// DÉMARRAGE
-createPrincipal()
-  .then(() => {
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(
-        `ÉLYNDORIA démarré sur le port ${PORT}`
-      );
-    });
-  })
-  .catch(error => {
-    console.error(
-      "Impossible de démarrer ÉLYNDORIA :",
-      error
-    );
-
-    process.exit(1);
-  });
+app.listen(PORT, () => {
+  console.log(`ÉLYNDORIA démarré sur le port ${PORT}`);
+});
