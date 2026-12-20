@@ -3,9 +3,9 @@ const API = "";
 
 let currentUser = null;
 let currentPage = "dashboard";
-let editingId = null;
 let currentRecords = [];
 let mySubjects = [];
+let editingId = null;
 
 const moduleNames = {
   students: "Élèves",
@@ -22,62 +22,12 @@ const moduleNames = {
   documents: "Documents"
 };
 
-const navigation = {
-  principal: [
-    ["dashboard", "Tableau de bord"],
-    ["requests", "Demandes de comptes"],
-    ...Object.entries(moduleNames),
-    ["settings", "Administration"]
-  ],
-  professeur: [
-    ["dashboard", "Tableau de bord"],
-    ["students", "Élèves"],
-    ["classes", "Classes"],
-    ["timetable", "Emploi du temps"],
-    ["grades", "Notes"],
-    ["homework", "Devoirs"],
-    ["attendance", "Absences et retards"],
-    ["detention", "Heures de colle"],
-    ["observations", "Observations"],
-    ["messages", "Messagerie"],
-    ["agenda", "Agenda"],
-    ["documents", "Documents"]
-  ],
-  eleve: [
-    ["dashboard", "Tableau de bord"],
-    ["timetable", "Emploi du temps"],
-    ["grades", "Notes"],
-    ["homework", "Devoirs"],
-    ["attendance", "Absences"],
-    ["detention", "Heures de colle"],
-    ["agenda", "Agenda"],
-    ["documents", "Documents"]
-  ],
-  parent: [
-    ["dashboard", "Tableau de bord"],
-    ["timetable", "Emploi du temps"],
-    ["grades", "Notes"],
-    ["homework", "Devoirs"],
-    ["attendance", "Absences"],
-    ["detention", "Heures de colle"],
-    ["agenda", "Agenda"],
-    ["documents", "Documents"]
-  ]
-};
-
 const roleNames = {
   principal: "Principal",
   professeur: "Professeur",
   eleve: "Élève",
-  parent: "Parent",
-  pending: "En attente"
+  parent: "Parent"
 };
-
-const roleOptions = [
-  ["eleve", "Élève"],
-  ["parent", "Parent"],
-  ["professeur", "Professeur"]
-];
 
 const subjects = [
   "Français",
@@ -95,91 +45,99 @@ const subjects = [
   "Toutes les matières"
 ];
 
+const navigation = {
+  principal: [
+    "dashboard", "requests", "students", "teachers",
+    "classes", "timetable", "grades", "homework",
+    "attendance", "detention", "observations",
+    "messages", "agenda", "documents"
+  ],
+  professeur: [
+    "dashboard", "timetable", "grades", "homework",
+    "attendance", "detention", "observations",
+    "messages", "agenda", "documents"
+  ],
+  eleve: [
+    "dashboard", "timetable", "grades", "homework",
+    "attendance", "detention", "agenda", "documents"
+  ],
+  parent: [
+    "dashboard", "timetable", "grades", "homework",
+    "attendance", "detention", "agenda", "documents"
+  ]
+};
+
 const fields = {
   students: [
-    ["firstName", "Prénom"],
-    ["lastName", "Nom"],
-    ["className", "Classe"],
-    ["username", "Identifiant du compte"]
+    ["name", "Nom et prénom"],
+    ["username", "Identifiant"],
+    ["class", "Classe"],
+    ["parent", "Identifiant du parent"]
   ],
   teachers: [
-    ["firstName", "Prénom"],
-    ["lastName", "Nom"],
-    ["subject", "Matière attribuée", "select", subjects],
-    ["username", "Identifiant du compte"]
+    ["name", "Nom et prénom"],
+    ["username", "Identifiant"],
+    ["subject", "Matière enseignée", "subject"]
   ],
   classes: [
     ["name", "Nom de la classe"],
-    ["level", "Niveau"],
-    ["schoolYear", "Année scolaire"]
+    ["level", "Niveau"]
   ],
   timetable: [
-    ["className", "Classe"],
-    ["day", "Jour", "select", [
-      "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"
-    ]],
-    ["startTime", "Heure de début", "time"],
-    ["endTime", "Heure de fin", "time"],
-    ["subject", "Matière", "select", subjects],
-    ["teacherName", "Professeur"],
+    ["class", "Classe"],
+    ["day", "Jour"],
+    ["time", "Horaire"],
+    ["subject", "Matière"],
+    ["teacher", "Professeur"],
     ["room", "Salle"]
   ],
   grades: [
-    ["studentName", "Nom de l'élève"],
-    ["className", "Classe"],
-    ["subject", "Matière", "select", subjects],
-    ["value", "Note sur 20", "number"],
-    ["coefficient", "Coefficient", "number"],
-    ["date", "Date", "date"],
-    ["comment", "Commentaire", "textarea"]
+    ["student", "Identifiant de l'élève"],
+    ["subject", "Matière"],
+    ["title", "Évaluation"],
+    ["grade", "Note"],
+    ["coefficient", "Coefficient"],
+    ["date", "Date"]
   ],
   homework: [
-    ["className", "Classe"],
-    ["subject", "Matière", "select", subjects],
-    ["title", "Titre"],
-    ["description", "Consigne", "textarea"],
-    ["dueDate", "Date de rendu", "date"]
+    ["subject", "Matière", "subject"],
+    ["title", "Titre du devoir"],
+    ["description", "Consignes", "textarea"],
+    ["class", "Classe concernée"],
+    ["dueDate", "Date limite", "date"]
   ],
   attendance: [
-    ["studentName", "Nom de l'élève"],
-    ["className", "Classe"],
+    ["username", "Identifiant de l'élève"],
     ["date", "Date", "date"],
-    ["type", "Type", "select", ["Absence", "Retard"]],
-    ["reason", "Motif", "textarea"]
+    ["status", "Statut"],
+    ["reason", "Motif"]
   ],
   detention: [
-    ["studentName", "Nom de l'élève"],
-    ["className", "Classe"],
+    ["username", "Identifiant de l'élève"],
     ["date", "Date", "date"],
-    ["time", "Heure", "time"],
-    ["duration", "Durée en minutes", "number"],
-    ["reason", "Motif", "textarea"]
+    ["time", "Horaire"],
+    ["duration", "Durée"],
+    ["reason", "Motif"]
   ],
   observations: [
-    ["studentName", "Nom de l'élève"],
-    ["className", "Classe"],
+    ["username", "Identifiant de l'élève"],
     ["date", "Date", "date"],
-    ["category", "Catégorie", "select", [
-      "Encouragement", "Remarque", "Comportement", "Travail", "Autre"
-    ]],
-    ["content", "Observation", "textarea"]
+    ["description", "Observation", "textarea"]
   ],
   messages: [
     ["recipient", "Destinataire"],
-    ["subject", "Objet"],
-    ["content", "Message", "textarea"]
+    ["title", "Objet"],
+    ["description", "Message", "textarea"]
   ],
   agenda: [
     ["title", "Titre"],
     ["date", "Date", "date"],
-    ["time", "Heure", "time"],
     ["description", "Description", "textarea"]
   ],
   documents: [
     ["title", "Nom du document"],
-    ["category", "Catégorie"],
-    ["link", "Lien du document"],
-    ["description", "Description", "textarea"]
+    ["description", "Description"],
+    ["url", "Lien du document"]
   ]
 };
 
@@ -189,97 +147,61 @@ const dashboardElement = document.getElementById("dashboard");
 const loadingElement = document.getElementById("dashboardLoading");
 
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
-  })[character]);
+  })[char]);
 }
 
 async function api(url, options = {}) {
   const response = await fetch(API + url, {
-    credentials: "same-origin",
     ...options,
+    credentials: "same-origin",
     headers: {
-      ...(options.body ? {
-        "Content-Type": "application/json"
-      } : {}),
-      ...(options.headers || {})
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers
     }
   });
 
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      result.error || `Erreur serveur (${response.status}).`
-    );
+    throw new Error(result.error || "Une erreur est survenue.");
   }
 
   return result;
 }
 
 function showError(message) {
-  if (!loadingElement) {
-    alert(message);
-    return;
-  }
-
   loadingElement.hidden = false;
   loadingElement.innerHTML = `
     <div class="transition-logo">É</div>
     <h2>ÉLYNDORIA</h2>
     <p>${escapeHTML(message)}</p>
-    <a href="/">Retour à la connexion</a>
+    <button onclick="location.reload()">Réessayer</button>
   `;
 }
 
 function showMessage(message) {
-  const old = document.getElementById("appMessage");
-  if (old) old.remove();
-
-  const notice = document.createElement("div");
-  notice.id = "appMessage";
-  notice.className = "app-notice";
+  const notice = document.createElement("p");
+  notice.className = "success-message";
   notice.textContent = message;
-
   pageContent.prepend(notice);
 }
 
 function canWrite(module) {
-  const permissions = {
-    principal: Object.keys(moduleNames),
-    professeur: [
-      "grades", "homework", "detention",
-      "observations", "messages", "documents"
-    ],
-    eleve: [],
-    parent: []
-  };
+  if (currentUser.role === "principal") return true;
 
-  return (permissions[currentUser.role] || []).includes(module);
+  return currentUser.role === "professeur" &&
+    ["grades", "homework", "detention",
+     "observations", "messages", "documents"].includes(module);
 }
 
-function canEdit(module) {
-  const permissions = {
-    principal: Object.keys(moduleNames),
-    professeur: [
-      "grades", "homework", "observations",
-      "messages", "documents"
-    ]
-  };
-
-  return (permissions[currentUser.role] || []).includes(module);
-}
-
-function canDelete(module) {
+function canDelete() {
   return currentUser.role === "principal";
-}
-
-function getRecordData(record) {
-  return record.data || record;
 }
 
 async function loadMySubjects() {
@@ -295,14 +217,22 @@ async function loadMySubjects() {
 function renderNavigation() {
   const items = navigation[currentUser.role] || [];
 
-  navigationElement.innerHTML = items.map(([id, label]) => `
-    <button
-      type="button"
-      class="nav-link ${currentPage === id ? "active" : ""}"
-      data-page="${id}">
-      <span>${escapeHTML(label)}</span>
-    </button>
-  `).join("");
+  navigationElement.innerHTML = items.map(item => {
+    const label = item === "dashboard"
+      ? "Accueil"
+      : item === "requests"
+        ? "Demandes de comptes"
+        : moduleNames[item];
+
+    return `
+      <button
+        type="button"
+        class="nav-item ${currentPage === item ? "active" : ""}"
+        data-page="${item}">
+        ${escapeHTML(label)}
+      </button>
+    `;
+  }).join("");
 
   navigationElement.querySelectorAll("[data-page]").forEach(button => {
     button.addEventListener("click", () => {
@@ -314,68 +244,54 @@ function renderNavigation() {
 }
 
 function renderDashboard() {
-  const items = navigation[currentUser.role] || [];
-
   pageContent.innerHTML = `
-    <div class="dashboard-intro">
-      <p class="eyebrow">VOTRE ESPACE</p>
-      <h2>Bienvenue sur ÉLYNDORIA</h2>
-      <p>Retrouvez les fonctionnalités de votre espace scolaire.</p>
-
-      ${currentUser.role === "professeur" ? `
-        <div class="record-card">
-          <h3>Mes matières</h3>
-          ${mySubjects.length
-            ? mySubjects.map(subject =>
-                `<p>• ${escapeHTML(subject)}</p>`
-              ).join("")
-            : `<p>Aucune matière ne vous a encore été attribuée.</p>`
-          }
-        </div>
-      ` : ""}
+    <div class="page-heading">
+      <p class="eyebrow">ÉLYNDORIA</p>
+      <h2>Bienvenue dans votre espace scolaire</h2>
+      <p>Connecté en tant que ${escapeHTML(roleNames[currentUser.role])}.</p>
     </div>
 
-    <div class="dashboard-grid">
-      ${items.filter(item => item[0] !== "dashboard").map(([id, label]) => `
-        <button class="module-card" data-open="${id}" type="button">
-          <span class="module-card-title">${escapeHTML(label)}</span>
-          <span class="module-card-arrow">→</span>
-        </button>
-      `).join("")}
+    <div class="dashboard-cards">
+      ${navigation[currentUser.role]
+        .filter(item => item !== "dashboard")
+        .map(item => `
+          <button class="module-card" data-open="${item}">
+            <h3>${escapeHTML(item === "requests"
+              ? "Demandes de comptes"
+              : moduleNames[item])}</h3>
+            <p>Accéder à cet espace</p>
+          </button>
+        `).join("")}
     </div>
   `;
 
   pageContent.querySelectorAll("[data-open]").forEach(button => {
     button.addEventListener("click", () => {
       currentPage = button.dataset.open;
-      editingId = null;
       renderPage();
     });
   });
 }
 
-function renderField(field, value = "") {
-  const [name, label, type = "text", options = []] = field;
+function makeField(field, value = "") {
+  const [name, label, type] = field;
 
-  if (type === "textarea") {
+  if (type === "subject") {
+    const allowed = currentUser.role === "professeur" &&
+      mySubjects.length &&
+      !mySubjects.includes("Toutes les matières")
+      ? mySubjects
+      : subjects;
+
     return `
       <label class="form-field">
-        <span>${escapeHTML(label)}</span>
-        <textarea name="${name}" rows="3">${escapeHTML(value)}</textarea>
-      </label>
-    `;
-  }
-
-  if (type === "select") {
-    return `
-      <label class="form-field">
-        <span>${escapeHTML(label)}</span>
+        ${escapeHTML(label)}
         <select name="${name}" required>
-          <option value="">Choisir...</option>
-          ${options.map(option => `
-            <option value="${escapeHTML(option)}"
-              ${value === option ? "selected" : ""}>
-              ${escapeHTML(option)}
+          <option value="">Choisir une matière</option>
+          ${allowed.map(subject => `
+            <option value="${escapeHTML(subject)}"
+              ${value === subject ? "selected" : ""}>
+              ${escapeHTML(subject)}
             </option>
           `).join("")}
         </select>
@@ -383,203 +299,151 @@ function renderField(field, value = "") {
     `;
   }
 
+  if (type === "textarea") {
+    return `
+      <label class="form-field">
+        ${escapeHTML(label)}
+        <textarea name="${name}" rows="4">${escapeHTML(value)}</textarea>
+      </label>
+    `;
+  }
+
   return `
     <label class="form-field">
-      <span>${escapeHTML(label)}</span>
-      <input type="${type}" name="${name}"
+      ${escapeHTML(label)}
+      <input
+        name="${name}"
+        type="${type || "text"}"
         value="${escapeHTML(value)}"
-        ${type === "number" ? 'min="0" step="any"' : ""}
-        required>
+        ${name === "title" ? "required" : ""}>
     </label>
   `;
 }
 
-function renderRecordCard(record, module, hideSubject = false) {
-  const data = getRecordData(record);
-
-  const details = (fields[module] || []).map(([key, label]) => {
-    if (hideSubject && key === "subject") return "";
-
-    const value = data[key];
-
-    if (value === undefined || value === null || value === "") {
-      return "";
-    }
-
-    if (key === "link" && /^https?:\/\//i.test(String(value))) {
-      return `
-        <p><strong>${escapeHTML(label)} :</strong>
-          <a href="${escapeHTML(value)}" target="_blank"
-            rel="noopener noreferrer">Ouvrir le document</a>
-        </p>
-      `;
-    }
-
-    return `
-      <p><strong>${escapeHTML(label)} :</strong>
-      ${escapeHTML(value)}</p>
-    `;
-  }).join("");
-
-  const edit = canEdit(module) &&
-    !(currentUser.role === "professeur" && module === "detention");
-
-  const remove = canDelete(module);
+function renderRecordCard(record, module) {
+  const entries = Object.entries(record).filter(
+    ([key]) => key !== "id"
+  );
 
   return `
     <article class="record-card">
-      ${details || "<p>Aucune information.</p>"}
-      ${(edit || remove) ? `
-        <div class="record-actions">
-          ${edit ? `<button type="button" data-edit="${record.id}">Modifier</button>` : ""}
-          ${remove ? `<button type="button" data-delete="${record.id}">Supprimer</button>` : ""}
-        </div>
+      ${entries.map(([key, value]) => `
+        <p>
+          <strong>${escapeHTML(key)} :</strong>
+          ${escapeHTML(value)}
+        </p>
+      `).join("")}
+
+      ${canWrite(module) ? `
+        <button data-edit="${record.id}">Modifier</button>
+      ` : ""}
+
+      ${canDelete() ? `
+        <button data-delete="${record.id}">Supprimer</button>
       ` : ""}
     </article>
   `;
 }
 
-// DEVOIRS CLASSÉS PAR MATIÈRE
 function renderHomeworkBySubject(records) {
   const grouped = {};
 
   records.forEach(record => {
-    const data = getRecordData(record);
-    const subject = data.subject || "Autre matière";
+    const subject = record.subject || "Autres matières";
 
-    if (!grouped[subject]) {
-      grouped[subject] = [];
-    }
-
+    if (!grouped[subject]) grouped[subject] = [];
     grouped[subject].push(record);
   });
 
-  const orderedSubjects = [
-    ...subjects.filter(subject =>
-      subject !== "Toutes les matières" && grouped[subject]
-    ),
-    ...Object.keys(grouped).filter(subject =>
-      !subjects.includes(subject)
-    )
-  ];
-
-  if (!orderedSubjects.length) {
-    return `
-      <p class="empty-state">
-        Aucun devoir enregistré pour le moment.
-      </p>
-    `;
+  if (!records.length) {
+    return "<p>Aucun devoir pour le moment.</p>";
   }
 
-  return orderedSubjects.map(subject => `
-    <section class="homework-subject">
-      <h3 class="homework-subject-title">
-        ${escapeHTML(subject)}
-      </h3>
+  return Object.keys(grouped)
+    .sort((a, b) => a.localeCompare(b, "fr"))
+    .map(subject => `
+      <section class="homework-subject">
+        <h2>${escapeHTML(subject)}</h2>
 
-      <div class="records-list">
-        ${grouped[subject].map(record =>
-          renderRecordCard(record, "homework", true)
-        ).join("")}
-      </div>
-    </section>
-  `).join("");
+        <div class="homework-list">
+          ${grouped[subject].map(record => `
+            <article class="record-card">
+              <h3>${escapeHTML(record.title || "Devoir")}</h3>
+              <p>${escapeHTML(record.description || "")}</p>
+
+              ${record.class ? `
+                <p><strong>Classe :</strong>
+                ${escapeHTML(record.class)}</p>
+              ` : ""}
+
+              ${record.dueDate ? `
+                <p><strong>À rendre le :</strong>
+                ${escapeHTML(record.dueDate)}</p>
+              ` : ""}
+
+              ${canWrite("homework") ? `
+                <button data-edit="${record.id}">Modifier</button>
+              ` : ""}
+
+              ${canDelete() ? `
+                <button data-delete="${record.id}">Supprimer</button>
+              ` : ""}
+            </article>
+          `).join("")}
+        </div>
+      </section>
+    `).join("");
 }
 
 async function renderRecordModule(module) {
-  const title = moduleNames[module];
-
-  pageContent.innerHTML = `
-    <h2>${escapeHTML(title)}</h2>
-    <p>Chargement...</p>
-  `;
+  pageContent.innerHTML = "<p>Chargement...</p>";
 
   try {
-    if (currentUser.role === "professeur") {
-      await loadMySubjects();
-    }
+    await loadMySubjects();
 
     currentRecords = await api("/api/records/" + module);
 
-    if (!Array.isArray(currentRecords)) {
-      throw new Error("Réponse incorrecte du serveur.");
+    let html = `
+      <div class="page-heading">
+        <h2>${escapeHTML(moduleNames[module])}</h2>
+      </div>
+    `;
+
+    if (canWrite(module)) {
+      const record = currentRecords.find(
+        item => item.id === editingId
+      );
+
+      html += `
+        <form id="recordForm" class="record-form">
+          <h3>${record ? "Modifier" : "Ajouter"} une information</h3>
+
+          ${(fields[module] || []).map(field =>
+            makeField(field, record ? record[field[0]] : "")
+          ).join("")}
+
+          <button type="submit">
+            ${record ? "Enregistrer les modifications" : "Ajouter"}
+          </button>
+
+          ${record ? `
+            <button type="button" id="cancelEdit">Annuler</button>
+          ` : ""}
+        </form>
+      `;
     }
 
-    const editable = canWrite(module);
-    const record = currentRecords.find(item => item.id === editingId);
-    const recordData = record ? getRecordData(record) : {};
-
-    const professorSubjectModule =
-      currentUser.role === "professeur" &&
-      ["homework", "grades"].includes(module);
-
-    const availableSubjects = mySubjects.includes("Toutes les matières")
-      ? subjects.filter(subject => subject !== "Toutes les matières")
-      : mySubjects.filter(subject => subjects.includes(subject));
-
-    const canUseSubjectModule =
-      !professorSubjectModule || availableSubjects.length > 0;
-
-    const formHTML = editable ? `
-      <section class="module-form-panel">
-        <h3>
-          ${editingId ? "Modifier une information" : "Ajouter une information"}
-        </h3>
-
-        ${professorSubjectModule && !canUseSubjectModule
-          ? `<p>Aucune matière ne vous a été attribuée. Contactez le principal.</p>`
-          : `
-            <form id="recordForm" class="record-form">
-              ${(fields[module] || []).map(field => {
-                if (field[0] === "subject" && professorSubjectModule) {
-                  return renderField(
-                    ["subject", "Matière", "select", availableSubjects],
-                    recordData.subject || availableSubjects[0] || ""
-                  );
-                }
-
-                return renderField(field, recordData[field[0]] ?? "");
-              }).join("")}
-
-              <div class="form-actions">
-                <button type="submit" class="primary-button">
-                  ${editingId ? "Enregistrer" : "Ajouter"}
-                </button>
-
-                ${editingId
-                  ? `<button type="button" id="cancelEdit">Annuler</button>`
-                  : ""}
-              </div>
-            </form>
-          `
-        }
-      </section>
-    ` : "";
-
-    const recordsHTML = module === "homework"
-      ? renderHomeworkBySubject(currentRecords)
-      : currentRecords.length
-        ? currentRecords.map(item =>
-            renderRecordCard(item, module)
+    if (module === "homework") {
+      html += renderHomeworkBySubject(currentRecords);
+    } else {
+      html += currentRecords.length
+        ? currentRecords.map(record =>
+            renderRecordCard(record, module)
           ).join("")
-        : `<p class="empty-state">Aucune information enregistrée pour le moment.</p>`;
+        : "<p>Aucune information disponible.</p>";
+    }
 
-    pageContent.innerHTML = `
-      <div class="module-heading">
-        <div>
-          <p class="eyebrow">ÉLYNDORIA • GESTION SCOLAIRE</p>
-          <h2>${escapeHTML(title)}</h2>
-          <p>${currentRecords.length} élément(s) enregistré(s)</p>
-        </div>
-      </div>
-
-      ${formHTML}
-
-      <section class="records-section">
-        <h3>${module === "homework" ? "Devoirs par matière" : "Informations enregistrées"}</h3>
-        <div class="records-list">${recordsHTML}</div>
-      </section>
-    `;
+    pageContent.innerHTML = html;
 
     const form = document.getElementById("recordForm");
 
@@ -587,59 +451,24 @@ async function renderRecordModule(module) {
       form.addEventListener("submit", async event => {
         event.preventDefault();
 
-        const data = {};
-
-        for (const [key, value] of new FormData(form).entries()) {
-          data[key] = value.trim();
-        }
-
-        for (const key of ["value", "coefficient", "duration"]) {
-          if (data[key] !== undefined && data[key] !== "") {
-            data[key] = Number(data[key]);
-          }
-        }
-
-        if (module === "grades" &&
-          (data.value < 0 || data.value > 20 || data.coefficient <= 0)) {
-          alert("La note doit être entre 0 et 20 et le coefficient supérieur à zéro.");
-          return;
-        }
-
-        if (module === "detention" && data.duration <= 0) {
-          alert("La durée doit être supérieure à zéro.");
-          return;
-        }
-
-        if (
-          module === "homework" &&
-          (!data.subject || !data.title || !data.description)
-        ) {
-          alert("Choisis une matière et complète le titre et la consigne.");
-          return;
-        }
+        const data = Object.fromEntries(new FormData(form).entries());
 
         try {
-          if (editingId) {
-            await api(`/api/records/${module}/${editingId}`, {
-              method: "PATCH",
-              body: JSON.stringify(data)
-            });
+          const editing = currentRecords.find(
+            item => item.id === editingId
+          );
 
-            editingId = null;
-            showMessage("Modification enregistrée.");
-          } else {
-            await api(`/api/records/${module}`, {
-              method: "POST",
-              body: JSON.stringify(data)
-            });
+          const url = editing
+            ? `/api/records/${module}/${editingId}`
+            : `/api/records/${module}`;
 
-            showMessage(
-              module === "homework"
-                ? "Devoir ajouté dans la bonne matière."
-                : "Information ajoutée."
-            );
-          }
+          await api(url, {
+            method: editing ? "PATCH" : "POST",
+            body: JSON.stringify(data)
+          });
 
+          editingId = null;
+          showMessage("Enregistrement effectué avec succès.");
           await renderRecordModule(module);
 
         } catch (error) {
@@ -648,11 +477,12 @@ async function renderRecordModule(module) {
       });
     }
 
-    document.getElementById("cancelEdit")
-      ?.addEventListener("click", () => {
+    document.getElementById("cancelEdit")?.addEventListener(
+      "click", () => {
         editingId = null;
         renderRecordModule(module);
-      });
+      }
+    );
 
     pageContent.querySelectorAll("[data-edit]").forEach(button => {
       button.addEventListener("click", () => {
@@ -663,9 +493,7 @@ async function renderRecordModule(module) {
 
     pageContent.querySelectorAll("[data-delete]").forEach(button => {
       button.addEventListener("click", async () => {
-        if (!confirm("Veux-tu vraiment supprimer cette information ?")) {
-          return;
-        }
+        if (!confirm("Supprimer cette information ?")) return;
 
         try {
           await api(
@@ -673,10 +501,7 @@ async function renderRecordModule(module) {
             { method: "DELETE" }
           );
 
-          editingId = null;
-          showMessage("Information supprimée.");
           await renderRecordModule(module);
-
         } catch (error) {
           alert(error.message);
         }
@@ -684,54 +509,56 @@ async function renderRecordModule(module) {
     });
 
   } catch (error) {
-    showError(error.message);
+    pageContent.innerHTML =
+      `<p class="error-message">${escapeHTML(error.message)}</p>`;
   }
 }
 
 async function renderRequests() {
-  pageContent.innerHTML = `
-    <h2>Demandes de comptes</h2>
-    <p>Chargement...</p>
-  `;
+  pageContent.innerHTML = "<p>Chargement des demandes...</p>";
 
   try {
     const users = await api("/api/admin/users");
-    const requests = users.filter(user => !user.active);
+    const pending = users.filter(user => !user.active);
+
+    if (!pending.length) {
+      pageContent.innerHTML = `
+        <h2>Demandes de comptes</h2>
+        <p>Aucune demande en attente.</p>
+      `;
+      return;
+    }
 
     pageContent.innerHTML = `
       <h2>Demandes de comptes</h2>
-      <p>${requests.length} demande(s) en attente</p>
 
-      <div class="records-list">
-        ${requests.length ? requests.map(user => `
-          <article class="record-card">
-            <h3>${escapeHTML(user.username)}</h3>
-            <p>Compte en attente de validation</p>
+      ${pending.map(user => `
+        <article class="record-card">
+          <h3>${escapeHTML(user.username)}</h3>
 
-            <label class="form-field">
-              <span>Attribuer un rôle</span>
-              <select id="role-${user.id}">
-                ${roleOptions.map(([value, label]) => `
-                  <option value="${value}">
-                    ${escapeHTML(label)}
-                  </option>
-                `).join("")}
-              </select>
-            </label>
+          <label>
+            Rôle
+            <select id="role-${user.id}">
+              <option value="eleve">Élève</option>
+              <option value="parent">Parent</option>
+              <option value="professeur">Professeur</option>
+            </select>
+          </label>
 
-            <button type="button" data-approve="${user.id}">
-              Valider
-            </button>
-          </article>
-        `).join("") : `
-          <p class="empty-state">Aucune demande en attente.</p>
-        `}
-      </div>
+          <button type="button" data-approve="${user.id}">
+            Valider le compte
+          </button>
+
+          <button type="button" data-reject="${user.id}">
+            Refuser
+          </button>
+        </article>
+      `).join("")}
     `;
 
     pageContent.querySelectorAll("[data-approve]").forEach(button => {
       button.addEventListener("click", async () => {
-        const id = button.dataset.approve;
+        const id = Number(button.dataset.approve);
         const role = document.getElementById(`role-${id}`).value;
 
         try {
@@ -748,6 +575,74 @@ async function renderRequests() {
         }
       });
     });
+
+    pageContent.querySelectorAll("[data-reject]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const id = Number(button.dataset.reject);
+
+        if (!confirm("Désactiver ce compte ?")) return;
+
+        try {
+          await api(`/api/admin/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ active: false })
+          });
+
+          await renderRequests();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+  } catch (error) {
+    pageContent.innerHTML =
+      `<p class="error-message">${escapeHTML(error.message)}</p>`;
+  }
+}
+
+async function renderPage() {
+  renderNavigation();
+
+  if (currentPage === "dashboard") {
+    renderDashboard();
+  } else if (currentPage === "requests") {
+    await renderRequests();
+  } else if (moduleNames[currentPage]) {
+    await renderRecordModule(currentPage);
+  }
+}
+
+async function initializeDashboard() {
+  try {
+    const result = await api("/api/me");
+
+    currentUser = result.user;
+
+    if (!currentUser) {
+      throw new Error("Compte introuvable.");
+    }
+
+    document.getElementById("welcomeTitle").textContent =
+      "Bienvenue " + currentUser.username;
+
+    document.getElementById("userRole").textContent =
+      roleNames[currentUser.role] || currentUser.role;
+
+    loadingElement.hidden = true;
+    dashboardElement.hidden = false;
+
+    document.getElementById("logoutButton")
+      .addEventListener("click", async () => {
+        try {
+          await api("/api/logout", { method: "POST" });
+          location.href = "/";
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+
+    await renderPage();
 
   } catch (error) {
     showError(error.message);
