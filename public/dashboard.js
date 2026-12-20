@@ -578,5 +578,92 @@ async function renderSettings() {
 
         try {
           await api("/api/admin/users/" + id, {
-            document.addEventListener("DOMContentLoaded", initializeDashboard);
+
+            method: "PATCH",
+            body: JSON.stringify({
+              role,
+              active: !user.active
+            })
+          });
+
+          showMessage("Statut du compte modifié.");
+          await renderSettings();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    });
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+function renderPage() {
+  renderNavigation();
+
+  if (currentPage === "dashboard") {
+    renderDashboard();
+    return;
+  }
+
+  if (currentPage === "requests") {
+    renderRequests();
+    return;
+  }
+
+  if (currentPage === "settings") {
+    renderSettings();
+    return;
+  }
+
+  if (moduleNames[currentPage]) {
+    renderRecordModule(currentPage);
+    return;
+  }
+
+  pageContent.innerHTML = "<p>Cette rubrique n'est pas disponible.</p>";
+}
+
+async function initializeDashboard() {
+  try {
+    const result = await api("/api/me");
+
+    currentUser = result.user || result;
+
+    if (!currentUser || !currentUser.role) {
+      throw new Error("Impossible de récupérer votre compte.");
+    }
+
+    if (currentUser.active === false) {
+      throw new Error("Votre compte est en attente de validation.");
+    }
+
+    document.getElementById("welcomeTitle").textContent =
+      "Bienvenue, " + (currentUser.username || "utilisateur");
+
+    document.getElementById("userRole").textContent =
+      roleNames[currentUser.role] || "Espace scolaire";
+
+    dashboardElement.hidden = false;
+    loadingElement.hidden = true;
+
+    document.getElementById("logoutButton").addEventListener("click", async () => {
+      try {
+        await api("/api/logout", { method: "POST" });
+        window.location.href = "/";
+      } catch (error) {
+        alert(error.message);
+      }
+    });
+
+    renderPage();
+
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", initializeDashboard);
+
     
