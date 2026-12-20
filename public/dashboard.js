@@ -391,7 +391,10 @@ function renderRecordCard(record, module) {
 
   const details = (fields[module] || []).map(([key, label]) => {
     const value = data[key];
-    if (value === undefined || value === null || value === "") return "";
+
+    if (value === undefined || value === null || value === "") {
+      return "";
+    }
 
     if (key === "link" && /^https?:\/\//i.test(String(value))) {
       return `
@@ -429,7 +432,9 @@ async function renderRecordModule(module) {
   pageContent.innerHTML = `<h2>${escapeHTML(title)}</h2><p>Chargement...</p>`;
 
   try {
-    if (currentUser.role === "professeur") await loadMySubjects();
+    if (currentUser.role === "professeur") {
+      await loadMySubjects();
+    }
 
     currentRecords = await api("/api/records/" + module);
 
@@ -467,6 +472,7 @@ async function renderRecordModule(module) {
                     recordData.subject || availableSubjects[0] || ""
                   );
                 }
+
                 return renderField(field, recordData[field[0]] ?? "");
               }).join("")}
 
@@ -508,6 +514,7 @@ async function renderRecordModule(module) {
         event.preventDefault();
 
         const data = {};
+
         for (const [key, value] of new FormData(form).entries()) {
           data[key] = value.trim();
         }
@@ -535,6 +542,7 @@ async function renderRecordModule(module) {
               method: "PATCH",
               body: JSON.stringify(data)
             });
+
             editingId = null;
             showMessage("Modification enregistrée.");
           } else {
@@ -542,6 +550,7 @@ async function renderRecordModule(module) {
               method: "POST",
               body: JSON.stringify(data)
             });
+
             showMessage("Information ajoutée.");
           }
 
@@ -566,12 +575,15 @@ async function renderRecordModule(module) {
 
     pageContent.querySelectorAll("[data-delete]").forEach(button => {
       button.addEventListener("click", async () => {
-        if (!confirm("Veux-tu vraiment supprimer cette information ?")) return;
+        if (!confirm("Veux-tu vraiment supprimer cette information ?")) {
+          return;
+        }
 
         try {
           await api(`/api/records/${module}/${button.dataset.delete}`, {
             method: "DELETE"
           });
+
           editingId = null;
           showMessage("Information supprimée.");
           await renderRecordModule(module);
@@ -625,6 +637,7 @@ async function renderRequests() {
             method: "PATCH",
             body: JSON.stringify({ role, active: true })
           });
+
           showMessage("Compte validé avec succès.");
           await renderRequests();
         } catch (error) {
@@ -652,6 +665,7 @@ async function renderSettings() {
             <h3>${escapeHTML(user.username)}</h3>
             <p>Rôle : ${escapeHTML(roleNames[user.role] || user.role)}</p>
             <p>Statut : ${user.active ? "Actif" : "Inactif"}</p>
+
             ${user.role !== "principal" ? `
               <label class="form-field">
                 <span>Modifier le rôle</span>
@@ -663,7 +677,11 @@ async function renderSettings() {
                   `).join("")}
                 </select>
               </label>
-              <button type="button" data-save-user="${user.id}">Enregistrer le rôle</button>
+
+              <button type="button" data-save-user="${user.id}">
+                Enregistrer le rôle
+              </button>
+
               <button type="button" data-toggle-user="${user.id}">
                 ${user.active ? "Désactiver" : "Activer"}
               </button>
@@ -682,96 +700,14 @@ async function renderSettings() {
         try {
           await api(`/api/admin/users/${id}`, {
             method: "PATCH",
-            body: JSON.stringify({ role, active: Boolean(user.active) })
+            body: JSON.stringify({
+              role,
+              active: Boolean(user.active)
+            })
           });
+
           showMessage("Rôle modifié.");
           await renderSettings();
         } catch (error) {
           alert(error.message);
         }
-      });
-    });
-
-    pageContent.querySelectorAll("[data-toggle-user]").forEach(button => {
-      button.addEventListener("click", 
-      button.addEventListener("click", async () => {
-        const id = Number(button.dataset.toggleUser);
-        const user = users.find(item => item.id === id);
-
-        try {
-          await api(`/api/admin/users/${id}`, {
-            method: "PATCH",
-            body: JSON.stringify({
-              role: user.role,
-              active: !user.active
-            })
-          });
-
-          showMessage("Statut du compte modifié.");
-          await renderSettings();
-        } catch (error) {
-          alert(error.message);
-        }
-      });
-    });
-
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-async function renderPage() {
-  renderNavigation();
-
-  if (currentPage === "dashboard") {
-    renderDashboard();
-  } else if (currentPage === "requests") {
-    await renderRequests();
-  } else if (currentPage === "settings") {
-    await renderSettings();
-  } else if (moduleNames[currentPage]) {
-    await renderRecordModule(currentPage);
-  } else {
-    pageContent.innerHTML = "<p>Page introuvable.</p>";
-  }
-}
-
-async function initializeDashboard() {
-  try {
-    const result = await api("/api/me");
-    currentUser = result.user;
-
-    if (!currentUser) {
-      window.location.href = "/";
-      return;
-    }
-
-    await loadMySubjects();
-
-    document.getElementById("welcomeTitle").textContent =
-      `Bienvenue, ${currentUser.username}`;
-
-    document.getElementById("userRole").textContent =
-      roleNames[currentUser.role] || currentUser.role;
-
-    document.getElementById("logoutButton").addEventListener("click", async () => {
-      try {
-        await api("/api/logout", { method: "POST" });
-        window.location.href = "/";
-      } catch (error) {
-        alert(error.message);
-      }
-    });
-
-    dashboardElement.hidden = false;
-    loadingElement.hidden = true;
-
-    await renderPage();
-
-  } catch (error) {
-    showError(error.message);
-  }
-}
-
-document.addEventListener("DOMContentLoaded", initializeDashboard);
-
