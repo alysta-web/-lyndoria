@@ -51,7 +51,7 @@ async function startTransition() {
 
   await new Promise(resolve => setTimeout(resolve, 1500));
 
-  window.location.replace("/dashboard.html");
+window.location.replace("/dashboard");
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
