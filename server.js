@@ -229,10 +229,12 @@ async function professorCanUseSubject(user, data) {
   return allowed.includes(data.subject);
 }
 
+// CORRECTION : les élèves sont recherchés avec data.student.
 function studentOrParentCanSee(user, data) {
   if (!["eleve", "parent"].includes(user.role)) return true;
 
   const identifiers = [
+    data.student,
     data.username,
     data.identifiant,
     data.identifiant_eleve,
@@ -240,9 +242,13 @@ function studentOrParentCanSee(user, data) {
     data.identifiant_parent,
     data.identifiantParent,
     data.parent
-  ].filter(Boolean).map(String);
+  ]
+    .filter(Boolean)
+    .map(value => String(value).trim().toLowerCase());
 
-  return identifiers.includes(String(user.username));
+  return identifiers.includes(
+    String(user.username).trim().toLowerCase()
+  );
 }
 
 // Vérification et création des tables
